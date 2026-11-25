@@ -2,6 +2,7 @@
 "use client";
 
 import React from "react";
+import { STORAGE_URL } from "@/app/api/BaseUrls";
 import {
   Search,
   Eye,
@@ -46,8 +47,7 @@ export default function ProductTable({
   onEdit,
   onDelete,
 }: ProductTableProps) {
-  const imageBaseUrl =
-    process.env.NEXT_PUBLIC_STORAGE_URL || "";
+  const imageBaseUrl = STORAGE_URL;
 
   const getImageUrl = (image?: string | null) => {
     if (!image) return "";

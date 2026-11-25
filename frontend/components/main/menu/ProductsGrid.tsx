@@ -1,10 +1,9 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
-import axios from "axios";
 
 import {
     CakeSlice,
@@ -44,53 +43,6 @@ export type Product = {
    API RESPONSE TYPE
 ===================================================== */
 
-type ApiProduct = {
-    id: number;
-    branch_code?: string | null;
-
-    product_name: string;
-
-    category_id?: number | string | null;
-    sub_category_id?: number | string | null;
-
-    product_image?: string | null;
-    product_images?: string[] | string | null;
-    description?: string | null;
-
-    category?: {
-        id?: number | string;
-        category_name?: string;
-    } | null;
-
-    sub_category?: {
-        id?: number | string;
-        category_id?: number | string;
-        sub_category_name?: string;
-    } | null;
-
-    purchase_items?: {
-        id: number;
-        product_id: number;
-        purchase_id: number;
-
-        selling_price?: number | string | null;
-        purchase_price?: number | string | null;
-        mrp?: number | string | null;
-        quantity?: number | string | null;
-
-        purchase?: {
-            id: number;
-            purchase_date?: string;
-            status?: string;
-        } | null;
-    }[];
-
-    latest_purchase_item?: {
-        selling_price?: number | string | null;
-        mrp?: number | string | null;
-    } | null;
-};
-
 /* =====================================================
    CATEGORY LABELS
 ===================================================== */
@@ -125,64 +77,24 @@ const formatSlug = (value?: string | null) => {
         .replace(/^-|-$/g, "");
 };
 
-const getImageUrl = (image?: string | null) => {
-    if (!image) {
-        return "/images/product-placeholder.png";
-    }
-
-    if (
-        image.startsWith("http://") ||
-        image.startsWith("https://")
-    ) {
-        return image;
-    }
-
-    const storageUrl =
-        process.env.NEXT_PUBLIC_STORAGE_URL ||
-        "http://127.0.0.1:8000/storage";
-
-    return `${storageUrl.replace(/\/$/, "")}/${image.replace(/^\//, "")}`;
-};
-
-const getProductImage = (item: ApiProduct) => {
-    const primaryImage = item.product_image?.trim();
-
-    if (primaryImage) {
-        return primaryImage;
-    }
-
-    let images: unknown = item.product_images;
-
-    if (typeof images === "string") {
-        try {
-            images = JSON.parse(images);
-        } catch {
-            images = [images];
-        }
-    }
-
-    const imageList = Array.isArray(images) ? images : [images];
-
-    return imageList.find(
-        (image): image is string =>
-            typeof image === "string" && image.trim() !== ""
-    )?.trim();
-};
-
 /* =====================================================
    MAIN COMPONENT
 ===================================================== */
 
-export default function ProductsGrid() {
+type ProductsGridProps = {
+    products: Product[];
+    loading: boolean;
+    errorMessage?: string;
+    selectedBranch: string;
+};
+
+export default function ProductsGrid({
+    products,
+    loading,
+    errorMessage = "",
+    selectedBranch,
+}: ProductsGridProps) {
     const searchParams = useSearchParams();
-
-    /* ===================================================
-       STATES
-    =================================================== */
-
-    const [products, setProducts] = useState<Product[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [errorMessage, setErrorMessage] = useState("");
 
     /* ===================================================
        URL FILTERS
@@ -194,158 +106,11 @@ export default function ProductsGrid() {
     const activeSubCategory =
         searchParams.get("subcategory") || "";
 
-    const selectedBranch =
-        searchParams.get("branch") || "all";
-
     const search =
         searchParams.get("search")?.trim().toLowerCase() || "";
 
     const sort =
         searchParams.get("sort") || "featured";
-
-    /* ===================================================
-       FETCH PRODUCTS FROM LARAVEL
-    =================================================== */
-
-    useEffect(() => {
-        const controller = new AbortController();
-
-        const fetchProducts = async () => {
-            try {
-                setLoading(true);
-                setErrorMessage("");
-
-                const apiUrl = (
-                    process.env.NEXT_PUBLIC_API_URL ||
-                    "http://127.0.0.1:8000/api"
-                ).replace(/\/$/, "");
-
-                const response = await axios.get(
-                    `${apiUrl}/menu/products`,
-                    {
-                        signal: controller.signal,
-                    }
-                );
-
-                const apiProducts: ApiProduct[] =
-                    response.data?.data || [];
-
-                if (!Array.isArray(apiProducts)) {
-                    throw new Error(
-                        "Invalid products API response."
-                    );
-                }
-
-                /* =========================================
-                   FORMAT PRODUCTS
-                ========================================= */
-
-                const formattedProducts: Product[] =
-                    apiProducts.map((item) => {
-                        // Latest purchase item preferred
-                        const purchase =
-                            item.latest_purchase_item ||
-                            item.purchase_items?.[0];
-
-                        const categoryName =
-                            item.category?.category_name || "";
-
-                        const subcategoryName =
-                            item.sub_category?.sub_category_name || "";
-
-                        const categoryId =
-                            item.category?.id ??
-                            item.category_id;
-
-                        const subcategoryId =
-                            item.sub_category?.id ??
-                            item.sub_category_id;
-
-                        return {
-                            id: Number(item.id),
-
-                            branchCode:
-                                item.branch_code || "",
-
-                            categoryId:
-                                categoryId != null
-                                    ? Number(categoryId)
-                                    : null,
-
-                            subcategoryId:
-                                subcategoryId != null
-                                    ? Number(subcategoryId)
-                                    : null,
-
-                            name: item.product_name || "",
-
-                            category: formatSlug(categoryName),
-
-                            subcategory: formatSlug(
-                                subcategoryName
-                            ),
-
-                            price: Number(
-                                purchase?.selling_price || 0
-                            ),
-
-                            oldPrice: Number(
-                                purchase?.mrp || 0
-                            ),
-
-                            image: getImageUrl(getProductImage(item)),
-
-                            description:
-                                item.description || "",
-                        };
-                    });
-
-                if (!controller.signal.aborted) {
-                    setProducts(formattedProducts);
-                }
-
-            } catch (error) {
-                if (
-                    axios.isCancel(error) ||
-                    controller.signal.aborted
-                ) {
-                    return;
-                }
-
-                console.error(
-                    "Menu products fetch error:",
-                    error
-                );
-
-                if (axios.isAxiosError(error)) {
-                    console.error(
-                        "API Error:",
-                        error.response?.data
-                    );
-
-                    console.error(
-                        "API Status:",
-                        error.response?.status
-                    );
-                }
-
-                setErrorMessage(
-                    "Products load nahi ho paaye. Please try again."
-                );
-
-            } finally {
-                if (!controller.signal.aborted) {
-                    setLoading(false);
-                }
-            }
-        };
-
-        fetchProducts();
-
-        return () => {
-            controller.abort();
-        };
-    }, []);
 
     /* ===================================================
        FILTER + SEARCH + SORT

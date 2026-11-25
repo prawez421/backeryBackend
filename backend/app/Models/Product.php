@@ -5,7 +5,6 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Product extends Model
 {
@@ -56,8 +55,6 @@ class Product extends Model
     // All Purchase Items
     public function purchaseItems(): HasMany
     {
-        return $this->hasMany(PurchaseItem::class, 'product_id');
+        return $this->hasMany(PurchaseItem::class, 'product_id', 'id');
     }
-
-   
 }

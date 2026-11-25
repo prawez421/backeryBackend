@@ -12,6 +12,10 @@ use App\Http\Controllers\BrandController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PurchaseController;
 
+// public
+use App\Http\Controllers\MenuProductController;
+
+
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -77,9 +81,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 });
 
- //  public api 
+ // ==================== PUBLIC API ====================
 
- // Public Website APIs
+// Public Website APIs
 Route::get('/menu/categories', [CategoryController::class, 'publicMenuCategories']);
 Route::get('/menu/sub-categories', [SubCategoryController::class, 'index']);
-Route::get('/menu/products', [PurchaseController::class, 'menuproducts']);
+Route::get('/menu/products', [MenuProductController::class, 'menuproducts']);
+Route::get('/menu/products/{id}', [MenuProductController::class, 'show']);

@@ -72,6 +72,7 @@ const ProjectApiList = {
   menuCategories: "/menu/categories",
   menuSubCategories: "/menu/sub-categories",
   menuProducts: "/menu/products",
+  menuProductDetails: (id: number | string) => `/menu/products/${id}`,
   
 
 

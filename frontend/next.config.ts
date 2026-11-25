@@ -1,9 +1,12 @@
 import type { NextConfig } from "next";
 
-const storageUrl = new URL(
-  process.env.NEXT_PUBLIC_STORAGE_URL ||
-    "http://127.0.0.1:8000/storage"
-);
+const storageUrlValue = process.env.NEXT_PUBLIC_STORAGE_URL?.trim();
+
+if (!storageUrlValue) {
+  throw new Error("NEXT_PUBLIC_STORAGE_URL is not defined");
+}
+
+const storageUrl = new URL(storageUrlValue);
 const storageProtocol = storageUrl.protocol.slice(0, -1);
 
 if (storageProtocol !== "http" && storageProtocol !== "https") {

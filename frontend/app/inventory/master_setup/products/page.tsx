@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import axiosInstance from "@/app/api/axiosInstance";
+import { STORAGE_URL } from "@/app/api/BaseUrls";
 import ProjectApiList from "@/app/api/ProjectApiList";
 import { toast } from "sonner";
 
@@ -196,8 +197,7 @@ export default function ProductPage() {
     useState<Product | null>(null);
 
   // Storage URL
-  const storageUrl =
-    process.env.NEXT_PUBLIC_STORAGE_URL || "";
+  const storageUrl = STORAGE_URL;
 
   // ==========================================
   // FETCH PRODUCTS AND MASTER DATA

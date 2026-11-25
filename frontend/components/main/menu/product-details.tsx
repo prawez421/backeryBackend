@@ -1,1724 +1,1039 @@
-
 "use client";
 
-import React, {
-    Suspense,
-    useEffect,
-    useMemo,
-    useState,
-} from "react";
-
-import { useRouter, useSearchParams } from "next/navigation";
-import axios from "axios";
-
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { STORAGE_URL } from "@/app/api/BaseUrls";
 import {
-    ArrowLeft,
+    AlertCircle,
+    CheckCircle2,
     Heart,
-    ShoppingBag,
-    Plus,
-    Minus,
-    Truck,
-    ShieldCheck,
-    RefreshCcw,
-    CheckCircle,
     Loader2,
-    Package,
-    Image as ImageIcon,
-    Share2,
     MapPin,
-    Clock,
-    Tag,
-    Info,
+    Minus,
+    Package,
+    Plus,
+    ShoppingBag,
+    ShoppingCart,
+    Sparkles,
+    Star,
 } from "lucide-react";
 
-/* =====================================================
-   TYPES
-===================================================== */
+/* ================= TYPES ================= */
 
-type AttributeValue =
-    | string
-    | {
-          attribute_id?: number;
-          attribute_name?: string;
-          attribute_value?: string;
-      };
-
-type PurchaseItem = {
+export type PurchaseItem = {
     id: number;
-    purchase_id: number;
-    product_id: number;
+    quantity?: number | string;
 
-    selected_attributes?:
-        | Record<string, AttributeValue>
-        | AttributeValue[]
-        | null;
+    selling_price?: number | string | null;
+    mrp?: number | string | null;
 
-    quantity?: string | number;
-    purchase_price?: string | number;
-    mrp?: string | number;
-    selling_price?: string | number;
-    discount?: string | number;
-    tax?: string | number;
-    total_amount?: string | number;
+    // Backend calculated fields
+    discount_amount?: number | string;
+    discount_percent?: number | string;
+    is_available?: boolean;
+    max_quantity?: number | string;
 
+    stock?: number | string | null;
+
+    selected_attributes?: Record<string, unknown> | unknown[] | null;
     created_at?: string;
-
-    purchase?: {
-        unique_id?: string;
-        invoice_number?: string;
-        purchase_date?: string;
-        status?: string;
-        payment_status?: string;
-    };
 };
 
-type ApiProduct = {
+export type ApiProduct = {
     id: number;
+    branch_code?: string | null;
+    category_id?: number | string | null;
+    sub_category_id?: number | string | null;
     unique_id?: string;
-    branch_code?: string;
-
     product_name: string;
     product_image?: string | null;
     product_images?: string[] | string | null;
-
     description?: string | null;
+    chef_note?: string | null;
     status?: string;
 
-    created_at?: string;
-    updated_at?: string;
+    category?: {
+        id?: number | string;
+        category_name?: string;
+    } | null;
+    sub_category?: {
+        id?: number | string;
+        category_id?: number | string;
+        sub_category_name?: string;
+    } | null;
+    brand?: { brand_name?: string } | null;
 
     stock?: number | string | null;
     current_stock?: number | string | null;
     stock_quantity?: number | string | null;
-    available_stock?: number | string | null;
+    purchase_items?: PurchaseItem[] | null;
 
-    category?: {
-        id?: number;
-        category_name?: string;
-        status?: string;
-    } | null;
-
-    sub_category?: {
-        id?: number;
-        sub_category_name?: string;
-        status?: string;
-    } | null;
-
-    brand?: {
-        id?: number;
-        brand_name?: string;
-        status?: string;
-        description?: string | null;
-    } | null;
-
-    unit?: {
-        id?: number;
-        unit_name?: string;
-        short_name?: string;
-        status?: string;
-    } | null;
-
-    purchase_items?: PurchaseItem[];
-    latest_purchase_item?: PurchaseItem | null;
+    rating?: number | string;
+    review_count?: number | string;
+    review_images?: string[] | null;
 };
 
 type Product = {
     id: number;
     uniqueId: string;
-    branchCode: string;
-
     name: string;
-    images: string[];
     description: string;
-    status: string;
-
-    category: string;
-    subcategory: string;
+    chefNote: string;
+    images: string[];
     brand: string;
-    unit: string;
-
-    createdAt: string;
-    updatedAt: string;
+    category: string;
 
     stock: number | null;
     purchaseItems: PurchaseItem[];
+
+    rating?: number;
+    reviewCount?: number;
+    reviewImages: string[];
 };
 
-/* =====================================================
-   API CONFIG
-===================================================== */
+type CartItem = {
+    id: number;
+    cartKey: string;
+    name: string;
+    image: string;
+    price: number;
+    oldPrice: number;
+    purchaseItemId: number;
+    selectedAttributes: Record<string, unknown> | unknown[] | null | undefined;
+    cakeMessage: string;
+    quantity: number;
+};
 
-const API_URL =
-    process.env.NEXT_PUBLIC_API_URL ||
-    "http://127.0.0.1:8000/api";
-
-const STORAGE_URL =
-    process.env.NEXT_PUBLIC_STORAGE_URL ||
-    "http://127.0.0.1:8000/storage";
+/* ================= CONFIG ================= */
 
 const PLACEHOLDER = "/images/product-placeholder.png";
+const CART_STORAGE_KEY = "alibros-cart";
 
-/* =====================================================
-   HELPERS
-===================================================== */
+/* ================= HELPERS ================= */
+
+function toNumber(value: unknown): number | undefined {
+    if (value === null || value === undefined || value === "") return undefined;
+
+    const number = Number(value);
+
+    return Number.isFinite(number) ? number : undefined;
+}
+
+function money(value: number | string | null | undefined): string {
+    const amount = Number(value ?? 0);
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+        return "Price unavailable";
+    }
+
+    return `₹${amount.toLocaleString("en-IN", {
+        maximumFractionDigits: 2,
+    })}`;
+}
 
 function imageUrl(path?: string | null): string {
     if (!path) return PLACEHOLDER;
 
-    if (
-        path.startsWith("http://") ||
-        path.startsWith("https://")
-    ) {
-        return path;
-    }
+    if (/^https?:\/\//i.test(path)) return path;
 
-    return `${STORAGE_URL.replace(/\/$/, "")}/${path.replace(
-        /^\/+/,
-        ""
-    )}`;
+    return `${STORAGE_URL}/${path.replace(/^\/+/, "")}`;
 }
 
-function money(value?: string | number | null): string | null {
-    const amount = Number(value || 0);
-
-    if (!Number.isFinite(amount) || amount <= 0) {
-        return null;
-    }
-
-    return `₹${amount.toLocaleString("en-IN")}`;
+function buildCartKey(
+    productId: number,
+    variantId: number,
+    message: string
+): string {
+    return `${productId}-${variantId}-${message.trim().toLowerCase()}`;
 }
 
-function dateFormat(value?: string): string {
-    if (!value) return "N/A";
+function readCart(): CartItem[] {
+    if (typeof window === "undefined") return [];
 
-    const date = new Date(value);
+    try {
+        const raw = localStorage.getItem(CART_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
 
-    if (Number.isNaN(date.getTime())) {
-        return value;
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
     }
-
-    return date.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-    });
 }
 
-function getStock(item: ApiProduct): number | null {
-    const value =
-        item.stock ??
-        item.current_stock ??
-        item.stock_quantity ??
-        item.available_stock;
+function writeCart(items: CartItem[]) {
+    if (typeof window === "undefined") return;
 
-    if (value === null || value === undefined) {
-        return null;
-    }
-
-    const number = Number(value);
-
-    return Number.isFinite(number)
-        ? Math.max(0, number)
-        : null;
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+    window.dispatchEvent(new Event("cart-updated"));
 }
+
+/* ================= IMAGES ================= */
 
 function getImages(item: ApiProduct): string[] {
-    let extraImages: string[] = [];
+    let images: string[] = [];
 
     if (Array.isArray(item.product_images)) {
-        extraImages = item.product_images;
+        images = item.product_images;
     } else if (typeof item.product_images === "string") {
         try {
             const parsed = JSON.parse(item.product_images);
 
-            if (Array.isArray(parsed)) {
-                extraImages = parsed;
-            }
+            images = Array.isArray(parsed)
+                ? parsed.filter((x): x is string => typeof x === "string")
+                : item.product_images.split(",").map((x) => x.trim());
         } catch {
-            extraImages = [];
+            images = item.product_images.split(",").map((x) => x.trim());
         }
     }
 
-    const allImages = [
-        item.product_image,
-        ...extraImages,
-    ]
-        .filter(
-            (value): value is string =>
-                Boolean(value && typeof value === "string")
-        )
-        .map(imageUrl);
-
-    return Array.from(
+    const unique = Array.from(
         new Set(
-            allImages.length
-                ? allImages
-                : [PLACEHOLDER]
+            [item.product_image, ...images]
+                .filter((x): x is string => Boolean(x?.trim()))
+                .map(imageUrl)
         )
     );
+
+    return unique.length ? unique : [PLACEHOLDER];
 }
 
-function formatProduct(item: ApiProduct): Product {
-    return {
-        id: item.id,
-
-        uniqueId: item.unique_id || `PRD-${item.id}`,
-        branchCode: item.branch_code || "N/A",
-
-        name: item.product_name || "Product",
-        images: getImages(item),
-
-        description:
-            item.description || "No description available.",
-
-        status: item.status || "N/A",
-
-        category:
-            item.category?.category_name || "N/A",
-
-        subcategory:
-            item.sub_category?.sub_category_name || "N/A",
-
-        brand:
-            item.brand?.brand_name || "N/A",
-
-        unit:
-            item.unit?.short_name ||
-            item.unit?.unit_name ||
-            "N/A",
-
-        createdAt: item.created_at || "",
-        updatedAt: item.updated_at || "",
-
-        stock: getStock(item),
-
-        purchaseItems:
-            item.purchase_items ||
-            (item.latest_purchase_item
-                ? [item.latest_purchase_item]
-                : []),
-    };
-}
-
-/* =====================================================
-   ATTRIBUTE HELPER
-===================================================== */
+/* ================= ATTRIBUTES ================= */
 
 function getAttributes(
     item: PurchaseItem
 ): { name: string; value: string }[] {
-    const attributes = item.selected_attributes;
+    const attrs = item.selected_attributes;
 
-    if (!attributes) return [];
+    if (!attrs) return [];
 
-    if (Array.isArray(attributes)) {
-        return attributes.map((value, index) => {
-            if (
-                typeof value === "object" &&
-                value !== null
-            ) {
+    if (Array.isArray(attrs)) {
+        return attrs.map((attr, index) => {
+            if (attr && typeof attr === "object") {
+                const obj = attr as Record<string, unknown>;
+
                 return {
-                    name:
-                        value.attribute_name ||
-                        `Attribute ${index + 1}`,
-
-                    value:
-                        value.attribute_value || "N/A",
+                    name: String(
+                        obj.attribute_name ??
+                            obj.name ??
+                            `Option ${index + 1}`
+                    ),
+                    value: String(obj.attribute_value ?? obj.value ?? ""),
                 };
             }
 
             return {
-                name: `Attribute ${index + 1}`,
-                value: String(value),
+                name: `Option ${index + 1}`,
+                value: String(attr),
             };
         });
     }
 
-    return Object.entries(attributes).map(
-        ([key, value]) => {
-            if (
-                typeof value === "object" &&
-                value !== null
-            ) {
-                return {
-                    name:
-                        value.attribute_name ||
-                        `Attribute ${key}`,
-
-                    value:
-                        value.attribute_value || "N/A",
-                };
-            }
+    return Object.entries(attrs).map(([key, val]) => {
+        if (val && typeof val === "object") {
+            const obj = val as Record<string, unknown>;
 
             return {
-                name: `Attribute ${key}`,
-                value: String(value),
+                name: String(obj.attribute_name ?? key),
+                value: String(obj.attribute_value ?? obj.value ?? ""),
             };
         }
-    );
+
+        return {
+            name: key,
+            value: String(val),
+        };
+    });
 }
 
-/* =====================================================
-   SMALL COMPONENTS
-===================================================== */
+/* ================= FORMAT PRODUCT ================= */
 
-function InfoItem({
-    label,
-    value,
-}: {
-    label: string;
-    value: string;
-}) {
+function formatProduct(item: ApiProduct): Product {
+    const purchases = item.purchase_items || [];
+
+    return {
+        id: Number(item.id),
+        uniqueId: item.unique_id || `PRD-${item.id}`,
+        name: item.product_name || "Product",
+        description: item.description?.trim() || "",
+        chefNote: item.chef_note?.trim() || "",
+        images: getImages(item),
+        brand: item.brand?.brand_name || "",
+        category: item.category?.category_name || "",
+
+        // Backend data
+        stock: toNumber(item.stock) ?? null,
+        // Price data directly from backend
+        purchaseItems: purchases,
+
+        rating: toNumber(item.rating),
+        reviewCount: toNumber(item.review_count),
+        reviewImages: item.review_images || [],
+    };
+}
+
+/* ================= LOADER ================= */
+
+function LoadingScreen() {
     return (
-        <div className="rounded-xl border border-[#eee3de] bg-white p-3">
-            <p className="text-[9px] font-semibold uppercase tracking-wider text-[#a0928c]">
-                {label}
-            </p>
-
-            <p className="mt-1 break-words text-xs font-bold text-[#30211d]">
-                {value || "N/A"}
-            </p>
+        <div className="flex min-h-screen items-center justify-center bg-white">
+            <Loader2 size={36} className="animate-spin text-red-600" />
         </div>
     );
 }
 
-function SectionTitle({
-    title,
-    subtitle,
-}: {
-    title: string;
-    subtitle?: string;
-}) {
-    return (
-        <div className="mb-4">
-            <h2 className="text-base font-extrabold text-[#30211d]">
-                {title}
-            </h2>
+/* ================= CONTENT ================= */
 
-            {subtitle && (
-                <p className="mt-1 text-[11px] text-[#a0928c]">
-                    {subtitle}
-                </p>
-            )}
-        </div>
-    );
-}
+type ProductDetailsProps = {
+    productData: ApiProduct | null;
+    loading: boolean;
+    error: string;
+};
 
-/* =====================================================
-   MAIN CONTENT
-===================================================== */
-
-function ProductDetailsContent() {
+function ProductDetailsContent({
+    productData,
+    loading,
+    error,
+}: ProductDetailsProps) {
     const router = useRouter();
-    const searchParams = useSearchParams();
+    const product = useMemo(
+        () => (productData ? formatProduct(productData) : null),
+        [productData]
+    );
 
-    const productId = searchParams.get("id");
-
-    const [product, setProduct] =
-        useState<Product | null>(null);
-
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
-
-    const [selectedImage, setSelectedImage] =
-        useState("");
-
+    const [selectedImage, setSelectedImage] = useState(
+        product?.images[0] || PLACEHOLDER
+    );
     const [selectedPurchase, setSelectedPurchase] =
-        useState<PurchaseItem | null>(null);
+        useState<PurchaseItem | null>(
+            product?.purchaseItems[0] || null
+        );
 
-    const [quantity, setQuantity] = useState(1);
+    const [cartItems, setCartItems] = useState<CartItem[]>([]);
+    const [cakeMessage, setCakeMessage] = useState("");
+    const [pincode, setPincode] = useState("");
 
+    const [deliveryStatus, setDeliveryStatus] = useState<{
+        type: "info" | "error";
+        text: string;
+    } | null>(null);
+
+    const [actionError, setActionError] = useState("");
     const [liked, setLiked] = useState(false);
     const [adding, setAdding] = useState(false);
 
-    const [message, setMessage] = useState("");
-
-    const [cakeMessage, setCakeMessage] =
-        useState("");
-
-    const [pincode, setPincode] =
-        useState("");
-
-    const [deliveryMessage, setDeliveryMessage] =
-        useState("");
-
-    /* =================================================
-       FETCH PRODUCT
-    ================================================= */
+    /* ================= SYNC CART ================= */
 
     useEffect(() => {
-        async function fetchProduct() {
-            if (
-                !productId ||
-                !Number.isFinite(Number(productId))
-            ) {
-                setError("Invalid product ID.");
-                setLoading(false);
-                return;
-            }
+        const sync = () => setCartItems(readCart());
 
-            try {
-                setLoading(true);
-                setError("");
+        sync();
 
-                const response = await axios.get(
-                    `${API_URL}/menu/products`
-                );
+        window.addEventListener("cart-updated", sync);
+        window.addEventListener("storage", sync);
 
-                const products: ApiProduct[] =
-                    response.data?.data || [];
+        return () => {
+            window.removeEventListener("cart-updated", sync);
+            window.removeEventListener("storage", sync);
+        };
+    }, []);
 
-                const found = products.find(
-                    (item) =>
-                        String(item.id) === productId
-                );
+    /* ================= BACKEND PRICE & STOCK ================= */
 
-                if (!found) {
-                    setProduct(null);
-                    setError("Product not found.");
-                    return;
-                }
+    // No price/discount calculation here.
+    // All these values are coming from Laravel API.
 
-                const formatted = formatProduct(found);
+    const sellingPrice = Number(
+        selectedPurchase?.selling_price ?? 0
+    );
 
-                setProduct(formatted);
+    const mrp = Number(selectedPurchase?.mrp ?? 0);
 
-                setSelectedImage(
-                    formatted.images[0] || PLACEHOLDER
-                );
+    const discount = Number(
+        selectedPurchase?.discount_percent ?? 0
+    );
 
-                const sortedItems = [
-                    ...formatted.purchaseItems,
-                ].sort(
-                    (a, b) =>
-                        new Date(
-                            b.created_at || ""
-                        ).getTime() -
-                        new Date(
-                            a.created_at || ""
-                        ).getTime()
-                );
+    const savings = Number(
+        selectedPurchase?.discount_amount ?? 0
+    );
 
-                setSelectedPurchase(
-                    sortedItems[0] || null
-                );
-            } catch (err) {
-                console.error(err);
+    const effectiveStock =
+        toNumber(selectedPurchase?.stock) ??
+        product?.stock ??
+        null;
 
-                setError(
-                    "Unable to load product details."
-                );
-            } finally {
-                setLoading(false);
-            }
-        }
+    const maxQuantity = Number(
+        selectedPurchase?.max_quantity ?? 0
+    );
 
-        fetchProduct();
-    }, [productId]);
+    const outOfStock = selectedPurchase
+        ? selectedPurchase.is_available === false ||
+          effectiveStock !== null && effectiveStock <= 0
+        : true;
 
-    /* =================================================
-       PURCHASE DATA
-    ================================================= */
+    /* ================= CURRENT CART KEY ================= */
 
-    const purchaseItems = useMemo(() => {
-        if (!product) return [];
+    const currentCartKey = useMemo(() => {
+        if (!product || !selectedPurchase) return "";
 
-        return [...product.purchaseItems].sort(
-            (a, b) =>
-                new Date(
-                    b.created_at || ""
-                ).getTime() -
-                new Date(
-                    a.created_at || ""
-                ).getTime()
+        return buildCartKey(
+            product.id,
+            selectedPurchase.id,
+            cakeMessage
         );
-    }, [product]);
+    }, [product, selectedPurchase, cakeMessage]);
 
-    const selectedPrice = Number(
-        selectedPurchase?.selling_price || 0
-    );
+    /* ================= CART QUANTITY ================= */
 
-    const selectedMrp = Number(
-        selectedPurchase?.mrp || 0
-    );
+    const cartQty = useMemo(() => {
+        const found = cartItems.find(
+            (item) => item.cartKey === currentCartKey
+        );
 
-    const selectedStock = product?.stock ?? null;
+        return found ? found.quantity : 0;
+    }, [cartItems, currentCartKey]);
 
-    const outOfStock = selectedStock === 0;
+    /* ================= DELIVERY CHECK ================= */
 
-    const discount =
-        selectedMrp > selectedPrice &&
-        selectedPrice > 0
-            ? Math.round(
-                  ((selectedMrp - selectedPrice) /
-                      selectedMrp) *
-                      100
-              )
-            : 0;
+    function handleCheckDelivery(
+        e: React.FormEvent<HTMLFormElement>
+    ) {
+        e.preventDefault();
 
-    const canPurchase =
-        selectedPrice > 0 &&
-        !outOfStock &&
-        (selectedStock === null ||
-            selectedStock >= quantity);
-
-    /* =================================================
-       QUANTITY
-    ================================================= */
-
-    function increaseQuantity() {
-        if (
-            selectedStock !== null &&
-            quantity >= selectedStock
-        ) {
+        if (!/^\d{6}$/.test(pincode)) {
+            setDeliveryStatus({
+                type: "error",
+                text: "Please enter a valid 6-digit PIN code.",
+            });
             return;
         }
 
-        setQuantity((old) => old + 1);
+        setDeliveryStatus({
+            type: "info",
+            text: `PIN ${pincode} entered. Connect delivery API to confirm availability.`,
+        });
     }
 
-    function decreaseQuantity() {
-        setQuantity((old) =>
-            Math.max(1, old - 1)
+    /* ================= CART QUANTITY ================= */
+
+    function handleChangeCartQty(delta: number) {
+        if (!currentCartKey) return;
+
+        setActionError("");
+
+        const cart = readCart();
+
+        const index = cart.findIndex(
+            (item) => item.cartKey === currentCartKey
         );
-    }
 
-    /* =================================================
-       ADD TO CART
-    ================================================= */
+        if (index < 0) return;
 
-    function addToCart(buyNow = false) {
-        if (
-            !product ||
-            !selectedPurchase ||
-            !canPurchase ||
-            adding
-        ) {
+        const nextQty = cart[index].quantity + delta;
+
+        if (nextQty > maxQuantity) {
+            setActionError(
+                `Maximum ${maxQuantity} item(s) allowed.`
+            );
             return;
         }
+
+        const updated =
+            nextQty <= 0
+                ? cart.filter((_, i) => i !== index)
+                : cart.map((item, i) =>
+                      i === index
+                          ? {
+                                ...item,
+                                quantity: nextQty,
+                                price: sellingPrice,
+                                oldPrice:
+                                    mrp > sellingPrice ? mrp : 0,
+                            }
+                          : item
+                  );
+
+        writeCart(updated);
+        setCartItems(updated);
+    }
+
+    /* ================= ADD TO CART / BUY NOW ================= */
+
+    async function addToCart(buyNow = false) {
+        if (!product || !selectedPurchase || adding) return;
+
+        setActionError("");
+
+        if (sellingPrice <= 0) {
+            setActionError("Price is not available for this option.");
+            return;
+        }
+
+        if (outOfStock) {
+            setActionError("This product is out of stock.");
+            return;
+        }
+
+        const cart = readCart();
+        const message = cakeMessage.trim();
+
+        const cartKey = buildCartKey(
+            product.id,
+            selectedPurchase.id,
+            message
+        );
+
+        const index = cart.findIndex(
+            (item) => item.cartKey === cartKey
+        );
+
+        const currentQuantity =
+            index >= 0 ? cart[index].quantity : 0;
+
+        if (currentQuantity + 1 > maxQuantity) {
+            setActionError(
+                `Maximum ${maxQuantity} item(s) allowed.`
+            );
+            return;
+        }
+
+        setAdding(true);
 
         try {
-            setAdding(true);
-            setMessage("");
-
-            const oldCart = JSON.parse(
-                localStorage.getItem("alibros-cart") ||
-                    "[]"
-            );
-
-            const cart = Array.isArray(oldCart)
-                ? oldCart
-                : [];
-
-            const cartKey = `${product.id}-${selectedPurchase.id}`;
-
-            const index = cart.findIndex(
-                (item: any) =>
-                    item.cartKey === cartKey
-            );
-
-            const oldQuantity =
-                index >= 0
-                    ? Number(
-                          cart[index].quantity || 0
-                      )
-                    : 0;
-
-            const newQuantity =
-                oldQuantity + quantity;
-
-            if (
-                selectedStock !== null &&
-                newQuantity > selectedStock
-            ) {
-                setMessage(
-                    "Available stock is not sufficient."
-                );
-
-                return;
-            }
-
-            const cartProduct = {
+            const cartItem: CartItem = {
                 id: product.id,
                 cartKey,
-
                 name: product.name,
-                image: product.images[0],
-
-                category: product.category,
-                brand: product.brand,
-                unit: product.unit,
-
-                price: selectedPrice,
-                oldPrice: selectedMrp,
-
+                image: selectedImage || product.images[0] || PLACEHOLDER,
+                price: sellingPrice,
+                oldPrice: mrp > sellingPrice ? mrp : 0,
                 purchaseItemId: selectedPurchase.id,
-
-                selectedAttributes:
-                    selectedPurchase.selected_attributes,
-
-                cakeMessage: cakeMessage.trim(),
-
-                quantity: newQuantity,
+                selectedAttributes: selectedPurchase.selected_attributes,
+                cakeMessage: message,
+                quantity: 1,
             };
 
-            if (index >= 0) {
-                cart[index] = {
-                    ...cart[index],
-                    ...cartProduct,
-                };
-            } else {
-                cart.push(cartProduct);
-            }
+            const updatedCart =
+                index >= 0
+                    ? cart.map((item, i) =>
+                          i === index
+                              ? {
+                                    ...item,
+                                    quantity: item.quantity + 1,
+                                    price: sellingPrice,
+                                    oldPrice:
+                                        mrp > sellingPrice ? mrp : 0,
+                                    image: cartItem.image,
+                                }
+                              : item
+                      )
+                    : [...cart, cartItem];
 
-            localStorage.setItem(
-                "alibros-cart",
-                JSON.stringify(cart)
-            );
+            writeCart(updatedCart);
+            setCartItems(updatedCart);
 
-            window.dispatchEvent(
-                new Event("cart-updated")
+            await new Promise((resolve) =>
+                setTimeout(resolve, 250)
             );
 
             if (buyNow) {
                 router.push("/cart");
-            } else {
-                setMessage(
-                    "Product added to cart successfully!"
-                );
             }
         } catch (err) {
-            console.error(err);
-
-            setMessage(
-                "Unable to add product to cart."
+            console.error("Cart error:", err);
+            setActionError(
+                "Could not add item to cart. Please try again."
             );
         } finally {
             setAdding(false);
         }
     }
 
-    /* =================================================
-       DELIVERY PINCODE
-    ================================================= */
+    /* ================= STATES ================= */
 
-    function checkDelivery() {
-        if (!/^\d{6}$/.test(pincode)) {
-            setDeliveryMessage(
-                "Please enter a valid 6-digit PIN code."
-            );
-
-            return;
-        }
-
-        setDeliveryMessage(
-            "PIN code entered. Connect your delivery API to verify availability."
-        );
-    }
-
-    /* =================================================
-       LOADING
-    ================================================= */
-
-    if (loading) {
-        return (
-            <div className="flex min-h-screen items-center justify-center bg-[#fffaf7]">
-                <Loader2
-                    className="animate-spin text-[#9a1e2f]"
-                    size={38}
-                />
-            </div>
-        );
-    }
-
-    /* =================================================
-       ERROR
-    ================================================= */
+    if (loading) return <LoadingScreen />;
 
     if (error || !product) {
         return (
-            <div className="flex min-h-screen flex-col items-center justify-center bg-[#fffaf7] p-4 text-center">
-                <Package
-                    size={48}
-                    className="text-[#9a1e2f]"
-                />
+            <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-white px-4 text-center">
+                <Package size={42} className="text-gray-400" />
 
-                <h2 className="mt-4 text-xl font-bold text-[#30211d]">
+                <h2 className="text-xl font-bold text-gray-900">
                     Product Not Found
                 </h2>
 
-                <p className="mt-2 text-sm text-gray-500">
+                <p className="max-w-md text-sm text-gray-500">
                     {error}
                 </p>
 
                 <button
+                    type="button"
                     onClick={() => router.push("/menu")}
-                    className="mt-5 rounded-xl bg-[#9a1e2f] px-6 py-3 text-sm font-bold text-white"
+                    className="rounded-lg bg-red-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
                 >
-                    Back to Products
+                    Back to Menu
                 </button>
             </div>
         );
     }
 
-    /* =================================================
-       MAIN UI
-    ================================================= */
+    /* ================= UI ================= */
 
     return (
-        <main className="min-h-screen bg-[#fffaf7] px-3 py-5 sm:px-6 lg:px-9">
-            <div className="mx-auto max-w-[1500px]">
+        <main className="min-h-screen bg-white px-4 py-6 sm:px-6 lg:py-8">
+            <div className="mx-auto max-w-[1440px]">
 
                 {/* BREADCRUMB */}
-
-                <div className="mb-5 flex flex-wrap items-center gap-2 text-[11px] text-[#94847e]">
+                <nav className="mb-6 flex flex-wrap items-center gap-2 text-xs text-gray-500">
                     <button
+                        type="button"
                         onClick={() => router.push("/menu")}
-                        className="hover:text-[#9a1e2f]"
+                        className="hover:text-red-600"
                     >
-                        Home
+                        Menu
                     </button>
 
                     <span>/</span>
-
-                    <button
-                        onClick={() => router.push("/menu")}
-                        className="hover:text-[#9a1e2f]"
-                    >
-                        Products
-                    </button>
-
+                    <span>{product.category || "Products"}</span>
                     <span>/</span>
 
-                    <span className="font-semibold text-[#9a1e2f]">
+                    <span className="font-semibold text-red-600">
                         {product.name}
                     </span>
-                </div>
+                </nav>
 
-                {/* PRODUCT GRID */}
+                <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
 
-                <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(390px,0.92fr)] xl:gap-9">
-
-                    {/* LEFT IMAGE GALLERY */}
-
-                    <section className="min-w-0">
-
-                        <div className="grid grid-cols-[68px_minmax(0,1fr)] gap-3 sm:grid-cols-[90px_minmax(0,1fr)]">
+                    {/* PRODUCT IMAGES */}
+                    <section className="lg:sticky lg:top-6 lg:col-span-6">
+                        <div className="grid grid-cols-[68px_minmax(0,1fr)] gap-3 sm:grid-cols-[88px_minmax(0,1fr)]">
 
                             {/* THUMBNAILS */}
-
-                            <div className="flex flex-col gap-3">
-                                {product.images.map(
-                                    (image, index) => (
-                                        <button
-                                            key={`${image}-${index}`}
-                                            type="button"
-                                            onClick={() =>
-                                                setSelectedImage(image)
-                                            }
-                                            className={`aspect-square w-full overflow-hidden rounded-xl border-2 bg-white p-1 transition-all ${
-                                                selectedImage === image
-                                                    ? "border-[#9a1e2f] shadow-md"
-                                                    : "border-[#eee3de] hover:border-[#c9a59a]"
-                                            }`}
-                                        >
-                                            <img
-                                                src={image}
-                                                alt={`${product.name} ${index + 1}`}
-                                                onError={(e) => {
-                                                    e.currentTarget.src =
-                                                        PLACEHOLDER;
-                                                }}
-                                                className="h-full w-full rounded-lg object-contain"
-                                            />
-                                        </button>
-                                    )
-                                )}
+                            <div className="flex max-h-[540px] flex-col gap-2.5 overflow-y-auto">
+                                {product.images.map((img, index) => (
+                                    <button
+                                        key={`${img}-${index}`}
+                                        type="button"
+                                        onClick={() => setSelectedImage(img)}
+                                        className={`aspect-square overflow-hidden rounded-xl border-2 ${
+                                            selectedImage === img
+                                                ? "border-red-600 ring-2 ring-red-100"
+                                                : "border-gray-200"
+                                        }`}
+                                    >
+                                        <img
+                                            src={img}
+                                            alt={`${product.name} ${index + 1}`}
+                                            onError={(e) => {
+                                                e.currentTarget.src = PLACEHOLDER;
+                                            }}
+                                            className="h-full w-full object-cover"
+                                        />
+                                    </button>
+                                ))}
                             </div>
 
                             {/* MAIN IMAGE */}
-
-                            <div className="group relative flex min-h-[350px] items-center justify-center overflow-hidden rounded-xl border border-[#f0e6e1] bg-[#fff0f2] sm:min-h-[530px] lg:min-h-[620px]">
+                            <div className="group relative flex min-h-[340px] items-center justify-center overflow-hidden rounded-2xl border border-rose-100 bg-gradient-to-b from-[#fff8f8] to-[#fff1f1] sm:min-h-[540px]">
 
                                 {discount > 0 && (
-                                    <span className="absolute left-4 top-4 z-10 rounded-md bg-[#f5b400] px-3 py-1.5 text-[10px] font-extrabold text-[#30211d] shadow-sm">
+                                    <span className="absolute bottom-4 left-4 z-10 rounded-lg bg-amber-400 px-3 py-1 text-xs font-extrabold text-gray-900">
                                         {discount}% OFF
                                     </span>
                                 )}
 
-                                {outOfStock && (
-                                    <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/40">
-                                        <span className="rounded-lg bg-red-600 px-6 py-3 text-sm font-extrabold tracking-widest text-white shadow-xl">
-                                            OUT OF STOCK
-                                        </span>
-                                    </div>
-                                )}
-
                                 {/* WISHLIST */}
-
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        setLiked(!liked)
-                                    }
+                                    onClick={() => setLiked((prev) => !prev)}
                                     aria-label="Toggle wishlist"
-                                    className="absolute right-4 top-4 z-30 flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-md transition hover:scale-110"
+                                    className="absolute right-4 top-4 z-10 rounded-full bg-white p-2.5 shadow-md"
                                 >
                                     <Heart
-                                        size={19}
-                                        fill={
-                                            liked
-                                                ? "#9a1e2f"
-                                                : "none"
-                                        }
+                                        size={20}
+                                        fill={liked ? "#dc2626" : "none"}
                                         className={
                                             liked
-                                                ? "text-[#9a1e2f]"
-                                                : "text-[#30211d]"
+                                                ? "text-red-600"
+                                                : "text-gray-700"
                                         }
                                     />
                                 </button>
 
-                                {/* PRODUCT IMAGE */}
-
                                 <img
-                                    src={
-                                        selectedImage ||
-                                        PLACEHOLDER
-                                    }
+                                    src={selectedImage}
                                     alt={product.name}
                                     onError={(e) => {
-                                        e.currentTarget.src =
-                                            PLACEHOLDER;
+                                        e.currentTarget.src = PLACEHOLDER;
                                     }}
-                                    className={`max-h-[600px] w-full object-contain p-3 transition-transform duration-700 group-hover:scale-[1.03] ${
-                                        outOfStock
-                                            ? "grayscale opacity-60"
-                                            : ""
-                                    }`}
+                                    className="max-h-[520px] w-full object-contain p-4 transition-transform duration-300 group-hover:scale-105"
                                 />
-
-                                <span className="absolute bottom-0 left-0 rounded-tr-md bg-[#f5b400] px-4 py-1 text-[9px] font-extrabold text-[#30211d]">
-                                    PRODUCT GALLERY
-                                </span>
                             </div>
                         </div>
-
-                        <p className="mt-3 text-center text-[10px] text-[#a0928c]">
-                            {product.images.length} product images available
-                        </p>
                     </section>
 
-                    {/* RIGHT PRODUCT DETAILS */}
+                    {/* PRODUCT INFO */}
+                    <section className="min-w-0 lg:col-span-6">
 
-                    <section className="min-w-0">
+                        {/* BRAND & CATEGORY */}
+                        {(product.brand || product.category) && (
+                            <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-500">
+                                {product.brand}
 
-                        {/* BRAND */}
+                                {product.brand && product.category && " • "}
 
-                        <div className="flex items-center justify-between">
-                            <span className="rounded-full bg-[#fff0e7] px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#9a1e2f]">
-                                ✦ {product.brand}
-                            </span>
+                                <span className="text-red-600">
+                                    {product.category}
+                                </span>
+                            </div>
+                        )}
 
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    if (navigator.share) {
-                                        navigator.share({
-                                            title: product.name,
-                                            url: window.location.href,
-                                        }).catch(() => {});
-                                    } else {
-                                        navigator.clipboard.writeText(
-                                            window.location.href
-                                        );
-                                    }
-                                }}
-                                className="flex h-10 w-10 items-center justify-center rounded-full border border-[#eee3de] bg-white text-[#5b4b45] shadow-sm hover:text-[#9a1e2f]"
-                            >
-                                <Share2 size={17} />
-                            </button>
-                        </div>
-
-                        {/* NAME */}
-
-                        <h1 className="mt-4 font-serif text-2xl font-bold leading-tight text-[#30211d] sm:text-3xl">
+                        {/* PRODUCT NAME */}
+                        <h1 className="text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
                             {product.name}
                         </h1>
 
-                        <p className="mt-2 text-xs text-[#9a8982]">
-                            {product.category} / {product.subcategory}
-                        </p>
+                        {/* RATING */}
+                        {product.rating !== undefined && (
+                            <div className="mt-2.5 flex items-center gap-2 text-sm">
+                                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-xs font-bold text-white">
+                                    {product.rating.toFixed(1)}
+                                    <Star size={12} fill="currentColor" />
+                                </span>
+
+                                {product.reviewCount !== undefined && (
+                                    <span className="text-xs text-gray-500">
+                                        {product.reviewCount} Reviews
+                                    </span>
+                                )}
+                            </div>
+                        )}
 
                         {/* PRICE */}
+                        <div className="mt-5 rounded-xl border border-gray-100 bg-gray-50 p-4">
+                            <div className="flex flex-wrap items-baseline gap-3">
 
-                        <div className="mt-5 rounded-xl border border-[#eee5df] bg-white p-4 shadow-sm">
-                            <p className="text-[9px] font-bold uppercase tracking-wider text-[#9a8982]">
-                                SELECTED VARIANT PRICE
-                            </p>
-
-                            <div className="mt-2 flex flex-wrap items-center gap-3">
-                                <span className="text-3xl font-extrabold text-[#30211d]">
-                                    {money(selectedPrice) ||
-                                        "Price not set"}
+                                {/* SELLING PRICE */}
+                                <span className="text-3xl font-extrabold text-gray-900">
+                                    {money(sellingPrice)}
                                 </span>
 
-                                {selectedMrp >
-                                    selectedPrice &&
-                                    selectedPrice > 0 && (
-                                        <span className="text-sm text-gray-400 line-through">
-                                            {money(selectedMrp)}
-                                        </span>
-                                    )}
+                                {/* MRP */}
+                                {mrp > sellingPrice && sellingPrice > 0 && (
+                                    <span className="text-base text-gray-400 line-through">
+                                        {money(mrp)}
+                                    </span>
+                                )}
 
+                                {/* BACKEND DISCOUNT */}
                                 {discount > 0 && (
-                                    <span className="rounded-md bg-[#fff0e7] px-2 py-1 text-[10px] font-bold text-[#9a1e2f]">
-                                        {discount}% OFF
+                                    <span className="rounded-md bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
+                                        Save {money(savings)} ({discount}% OFF)
+                                    </span>
+                                )}
+
+                                {/* BACKEND STOCK */}
+                                {effectiveStock !== null && (
+                                    <span
+                                        className={`ml-auto rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                            outOfStock
+                                                ? "bg-red-100 text-red-700"
+                                                : effectiveStock <= 5
+                                                  ? "bg-amber-100 text-amber-700"
+                                                  : "bg-emerald-100 text-emerald-700"
+                                        }`}
+                                    >
+                                        {outOfStock
+                                            ? "Out of Stock"
+                                            : effectiveStock <= 5
+                                              ? `Only ${effectiveStock} left`
+                                              : "In Stock"}
                                     </span>
                                 )}
                             </div>
 
-                            <div className="mt-3">
-                                {outOfStock ? (
-                                    <span className="inline-flex items-center gap-2 rounded-md bg-red-50 px-3 py-2 text-[11px] font-bold text-red-600">
-                                        <span className="h-2 w-2 rounded-full bg-red-500" />
-                                        OUT OF STOCK
-                                    </span>
-                                ) : selectedStock !== null ? (
-                                    <span className="inline-flex items-center gap-2 rounded-md bg-green-50 px-3 py-2 text-[11px] font-bold text-green-700">
-                                        <CheckCircle size={13} />
-                                        {selectedStock} Available
-                                    </span>
-                                ) : (
-                                    <span className="rounded-md bg-amber-50 px-3 py-2 text-[10px] text-amber-700">
-                                        Stock availability will be confirmed at checkout.
+                            <p className="mt-1 text-[11px] text-gray-500">
+                                Inclusive of all taxes
+                            </p>
+                        </div>
+
+        {/* DESCRIPTION */}
+        {product.description && (
+            <p className="mt-4 text-sm leading-relaxed text-gray-600">
+                {product.description}
+            </p>
+        )}
+
+        {/* VARIANTS */}
+        {product.purchaseItems.length > 0 && (
+            <div className="mt-6">
+                <h2 className="mb-2.5 text-sm font-bold text-gray-900">
+                    Select Weight / Variant
+                </h2>
+
+                <div className="flex flex-wrap gap-2.5">
+                    {product.purchaseItems.map((item) => {
+                        const attrs = getAttributes(item);
+                        const active = selectedPurchase?.id === item.id;
+
+                        const label = attrs.length
+                            ? attrs.map((a) => a.value).filter(Boolean).join(" / ")
+                            : `Option ${item.id}`;
+
+                        return (
+                            <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => {
+                                    setSelectedPurchase(item);
+                                    setActionError("");
+                                }}
+                                className={`flex flex-col items-start rounded-xl border-2 px-4 py-2.5 text-left ${
+                                    active
+                                        ? "border-red-600 bg-red-50 text-red-700"
+                                        : "border-gray-200 text-gray-700 hover:border-gray-300"
+                                }`}
+                            >
+                                <span className="text-xs font-bold">
+                                    {label}
+                                </span>
+
+                                <span className="mt-0.5 text-xs font-semibold">
+                                    {money(item.selling_price)}
+                                </span>
+
+                                {Number(item.discount_percent ?? 0) > 0 && (
+                                    <span className="text-[10px] font-semibold text-emerald-600">
+                                        {item.discount_percent}% OFF
                                     </span>
                                 )}
-                            </div>
-                        </div>
-
-                        {/* DESCRIPTION */}
-
-                        <div className="mt-5">
-                            <p className="text-sm leading-6 text-[#76655e]">
-                                {product.description}
-                            </p>
-                        </div>
-
-                        {/* VARIANTS */}
-
-                        <div className="mt-6">
-                            <div className="mb-3 flex items-center justify-between">
-                                <h3 className="text-xs font-extrabold text-[#30211d]">
-                                    Select Variant
-                                </h3>
-
-                                <span className="text-[10px] text-[#a0928c]">
-                                    Choose available option
-                                </span>
-                            </div>
-
-                            <div className="flex flex-wrap gap-2">
-                                {purchaseItems.map((item) => {
-                                    const active =
-                                        selectedPurchase?.id ===
-                                        item.id;
-
-                                    const attributes =
-                                        getAttributes(item);
-
-                                    return (
-                                        <button
-                                            key={item.id}
-                                            type="button"
-                                            onClick={() => {
-                                                setSelectedPurchase(
-                                                    item
-                                                );
-
-                                                setQuantity(1);
-                                                setMessage("");
-                                            }}
-                                            className={`rounded-md border px-3 py-2 text-[11px] font-bold transition ${
-                                                active
-                                                    ? "border-[#9a1e2f] bg-[#9a1e2f] text-white shadow-sm"
-                                                    : "border-[#d8ccc6] bg-white text-[#51413b] hover:border-[#9a1e2f] hover:text-[#9a1e2f]"
-                                            }`}
-                                        >
-                                            {attributes.length
-                                                ? attributes
-                                                      .map(
-                                                          (a) =>
-                                                              a.value
-                                                      )
-                                                      .join(" / ")
-                                                : `Variant ${item.id}`}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-
-                            {purchaseItems.length === 0 && (
-                                <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-700">
-                                    No purchase variants available.
-                                </p>
-                            )}
-                        </div>
-
-                        {/* SELECTED VARIANT */}
-
-                        {selectedPurchase && (
-                            <div className="mt-5 rounded-xl border border-[#f1dfce] bg-[#fff8ef] p-4">
-
-                                <p className="text-[10px] font-extrabold text-[#9a1e2f]">
-                                    SELECTED VARIANT
-                                </p>
-
-                                <div className="mt-3 space-y-2">
-                                    {getAttributes(
-                                        selectedPurchase
-                                    ).map((attr, index) => (
-                                        <div
-                                            key={index}
-                                            className="flex items-center justify-between gap-3 text-xs"
-                                        >
-                                            <span className="text-[#96857e]">
-                                                {attr.name}
-                                            </span>
-
-                                            <strong className="text-[#30211d]">
-                                                {attr.value}
-                                            </strong>
-                                        </div>
-                                    ))}
-                                </div>
-
-                                <div className="mt-3 flex items-center justify-between border-t border-[#f0dfce] pt-3">
-                                    <span className="text-[10px] text-[#9a8982]">
-                                        Purchase quantity:{" "}
-                                        {selectedPurchase.quantity ??
-                                            "N/A"}
-                                    </span>
-
-                                    <strong className="text-sm text-[#30211d]">
-                                        {money(selectedPrice) ||
-                                            "Price not set"}
-                                    </strong>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* CAKE MESSAGE */}
-
-                        <div className="mt-6">
-                            <div className="mb-2 flex justify-between">
-                                <label className="text-xs font-bold text-[#30211d]">
-                                    Cake Message
-                                </label>
-
-                                <span className="text-[10px] text-[#a0928c]">
-                                    {cakeMessage.length}/25
-                                </span>
-                            </div>
-
-                            <input
-                                type="text"
-                                maxLength={25}
-                                value={cakeMessage}
-                                onChange={(e) =>
-                                    setCakeMessage(
-                                        e.target.value
-                                    )
-                                }
-                                placeholder="Write A Sweet Wish!"
-                                className="h-11 w-full rounded-md border border-[#d8ccc6] bg-white px-3 text-xs outline-none transition focus:border-[#9a1e2f] focus:ring-2 focus:ring-[#9a1e2f]/10"
-                            />
-                        </div>
-
-                        {/* DELIVERY */}
-
-                        <div className="mt-4 rounded-xl border border-[#f3e4d8] bg-[#fff7f0] p-4">
-
-                            <label className="flex items-center gap-2 text-xs font-bold text-[#30211d]">
-                                <MapPin
-                                    size={15}
-                                    className="text-[#9a1e2f]"
-                                />
-                                Delivery Location
-                            </label>
-
-                            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                                <input
-                                    type="text"
-                                    maxLength={6}
-                                    value={pincode}
-                                    onChange={(e) => {
-                                        setPincode(
-                                            e.target.value.replace(
-                                                /\D/g,
-                                                ""
-                                            )
-                                        );
-
-                                        setDeliveryMessage("");
-                                    }}
-                                    placeholder="Enter 6-digit PIN code"
-                                    className="h-10 min-w-0 flex-1 rounded-md border border-[#d8ccc6] bg-white px-3 text-[10px] outline-none focus:border-[#9a1e2f]"
-                                />
-
-                                <button
-                                    type="button"
-                                    onClick={checkDelivery}
-                                    className="h-10 rounded-md bg-[#9a1e2f] px-4 text-[10px] font-bold text-white transition hover:bg-[#7e1725]"
-                                >
-                                    Check Availability
-                                </button>
-                            </div>
-
-                            {deliveryMessage && (
-                                <p className="mt-2 text-[10px] text-[#9a1e2f]">
-                                    {deliveryMessage}
-                                </p>
-                            )}
-
-                            <p className="mt-2 text-[9px] text-[#a0928c]">
-                                Delivery availability depends on your location.
-                            </p>
-                        </div>
-
-                        {/* SKU */}
-
-                        <div className="mt-5">
-                            <p className="text-[10px] font-bold text-[#30211d]">
-                                SKU Number
-                            </p>
-
-                            <p className="mt-1 text-[10px] text-[#a0928c]">
-                                {product.uniqueId}
-                            </p>
-                        </div>
-
-                        {/* CHEF MESSAGE */}
-
-                        <div className="relative mt-5 overflow-hidden rounded-lg border border-[#f5dce3] bg-[#fff0f4] p-4">
-
-                            <div className="relative z-10">
-                                <h3 className="text-xs font-bold text-[#30211d]">
-                                    From Our Chef's Kitchen
-                                </h3>
-
-                                <p className="mt-2 text-[10px] leading-5 text-[#76655e]">
-                                    {product.description}
-                                </p>
-                            </div>
-
-                            <div className="absolute right-3 top-1 text-4xl opacity-20">
-                                ✨
-                            </div>
-                        </div>
-
-                        {/* QUANTITY */}
-
-                        <div className="mt-5 flex items-center justify-between">
-                            <div>
-                                <p className="text-xs font-bold text-[#30211d]">
-                                    Select Quantity
-                                </p>
-
-                                <p className="mt-1 text-[10px] text-[#a0928c]">
-                                    Choose items count
-                                </p>
-                            </div>
-
-                            <div className="flex items-center gap-4 rounded-md border border-[#e5d9d3] bg-white px-3 py-2">
-                                <button
-                                    onClick={decreaseQuantity}
-                                    disabled={
-                                        quantity <= 1 ||
-                                        outOfStock
-                                    }
-                                    className="text-[#9a1e2f] disabled:opacity-30"
-                                >
-                                    <Minus size={14} />
-                                </button>
-
-                                <span className="min-w-5 text-center text-xs font-bold">
-                                    {quantity}
-                                </span>
-
-                                <button
-                                    onClick={increaseQuantity}
-                                    disabled={
-                                        outOfStock ||
-                                        (selectedStock !== null &&
-                                            quantity >= selectedStock)
-                                    }
-                                    className="text-[#9a1e2f] disabled:opacity-30"
-                                >
-                                    <Plus size={14} />
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* TOTAL */}
-
-                        <div className="mt-4 flex items-center justify-between border-t border-[#eee3de] pt-4">
-                            <span className="text-xs font-semibold text-[#76655e]">
-                                Total Amount
-                            </span>
-
-                            <strong className="text-xl text-[#30211d]">
-                                {selectedPrice > 0
-                                    ? money(
-                                          selectedPrice *
-                                              quantity
-                                      )
-                                    : "Price not set"}
-                            </strong>
-                        </div>
-
-                        {/* BUY NOW */}
-
-                        <button
-                            onClick={() => addToCart(true)}
-                            disabled={!canPurchase || adding}
-                            className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-md bg-[#e90016] text-sm font-extrabold text-white shadow-sm transition hover:bg-[#c50013] disabled:cursor-not-allowed disabled:bg-red-300"
-                        >
-                            {adding ? (
-                                <Loader2
-                                    size={17}
-                                    className="animate-spin"
-                                />
-                            ) : (
-                                <ShoppingBag size={17} />
-                            )}
-
-                            {outOfStock
-                                ? "OUT OF STOCK"
-                                : "Buy Now"}
-                        </button>
-
-                        <button
-                            onClick={() => addToCart(false)}
-                            disabled={!canPurchase || adding}
-                            className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-md border border-[#9a1e2f] bg-white text-xs font-bold text-[#9a1e2f] transition hover:bg-[#fff0f1] disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                            Add to Cart
-                        </button>
-
-                        {message && (
-                            <p className="mt-3 rounded-lg border border-[#f1dfce] bg-[#fff8ef] p-3 text-center text-xs font-semibold text-[#9a1e2f]">
-                                {message}
-                            </p>
-                        )}
-
-                        {/* FEATURES */}
-
-                        <div className="mt-6 grid grid-cols-2 gap-4 border-t border-[#eee3de] pt-5">
-
-                            <div className="flex items-center gap-2">
-                                <Truck
-                                    size={19}
-                                    className="text-[#9a1e2f]"
-                                />
-
-                                <div>
-                                    <p className="text-[10px] font-bold text-[#30211d]">
-                                        Fast Delivery
-                                    </p>
-
-                                    <p className="text-[9px] text-[#a0928c]">
-                                        Quick processing
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                                <ShieldCheck
-                                    size={19}
-                                    className="text-[#9a1e2f]"
-                                />
-
-                                <div>
-                                    <p className="text-[10px] font-bold text-[#30211d]">
-                                        Genuine Product
-                                    </p>
-
-                                    <p className="text-[9px] text-[#a0928c]">
-                                        Quality assured
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                                <RefreshCcw
-                                    size={19}
-                                    className="text-[#9a1e2f]"
-                                />
-
-                                <div>
-                                    <p className="text-[10px] font-bold text-[#30211d]">
-                                        Customer Support
-                                    </p>
-
-                                    <p className="text-[9px] text-[#a0928c]">
-                                        Help when needed
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                                <CheckCircle
-                                    size={19}
-                                    className="text-[#9a1e2f]"
-                                />
-
-                                <div>
-                                    <p className="text-[10px] font-bold text-[#30211d]">
-                                        Quality Products
-                                    </p>
-
-                                    <p className="text-[9px] text-[#a0928c]">
-                                        Verified products
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    </section>
+                            </button>
+                        );
+                    })}
                 </div>
-
-                {/* PRODUCT DESCRIPTION */}
-
-                <section className="mt-8 rounded-xl border border-[#eee3de] bg-white p-5 shadow-sm sm:p-6">
-                    <SectionTitle
-                        title="Product Description"
-                        subtitle="Complete details about this product"
-                    />
-
-                    <p className="whitespace-pre-wrap text-sm leading-7 text-[#76655e]">
-                        {product.description}
-                    </p>
-                </section>
-
-                {/* PRODUCT INFORMATION */}
-
-                <section className="mt-6 rounded-xl border border-[#eee3de] bg-white p-5 shadow-sm sm:p-6">
-                    <SectionTitle
-                        title="Product Information"
-                        subtitle="Product details retrieved from your database"
-                    />
-
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                        <InfoItem
-                            label="Product ID"
-                            value={String(product.id)}
-                        />
-
-                        <InfoItem
-                            label="Unique ID"
-                            value={product.uniqueId}
-                        />
-
-                        <InfoItem
-                            label="Branch Code"
-                            value={product.branchCode}
-                        />
-
-                        <InfoItem
-                            label="Product Name"
-                            value={product.name}
-                        />
-
-                        <InfoItem
-                            label="Category"
-                            value={product.category}
-                        />
-
-                        <InfoItem
-                            label="Sub Category"
-                            value={product.subcategory}
-                        />
-
-                        <InfoItem
-                            label="Brand"
-                            value={product.brand}
-                        />
-
-                        <InfoItem
-                            label="Unit"
-                            value={product.unit}
-                        />
-
-                        <InfoItem
-                            label="Status"
-                            value={product.status}
-                        />
-
-                        <InfoItem
-                            label="Current Stock"
-                            value={
-                                product.stock === null
-                                    ? "Not provided"
-                                    : String(product.stock)
-                            }
-                        />
-
-                        <InfoItem
-                            label="Created Date"
-                            value={dateFormat(product.createdAt)}
-                        />
-
-                        <InfoItem
-                            label="Updated Date"
-                            value={dateFormat(product.updatedAt)}
-                        />
-                    </div>
-                </section>
-
-                {/* PURCHASE HISTORY */}
-
-                <section className="mt-6 rounded-xl border border-[#eee3de] bg-white p-5 shadow-sm sm:p-6">
-                    <SectionTitle
-                        title="Purchase Information & History"
-                        subtitle={`${purchaseItems.length} purchase record(s)`}
-                    />
-
-                    {purchaseItems.length === 0 ? (
-                        <p className="rounded-lg bg-[#fffaf7] p-4 text-xs text-[#a0928c]">
-                            No purchase history available.
-                        </p>
-                    ) : (
-                        <div className="space-y-4">
-                            {purchaseItems.map((item) => (
-                                <div
-                                    key={item.id}
-                                    className="rounded-xl border border-[#eee3de] bg-[#fffdfb] p-4"
-                                >
-                                    <div className="flex flex-wrap items-center justify-between gap-3">
-                                        <div>
-                                            <p className="text-xs font-bold text-[#30211d]">
-                                                Purchase Item #{item.id}
-                                            </p>
-
-                                            <p className="mt-1 text-[10px] text-[#a0928c]">
-                                                {item.purchase?.unique_id ||
-                                                    `Purchase ID #${item.purchase_id}`}
-                                            </p>
-                                        </div>
-
-                                        <span className="rounded-full bg-green-50 px-3 py-1 text-[10px] font-bold text-green-700">
-                                            {item.purchase?.status ||
-                                                "N/A"}
-                                        </span>
-                                    </div>
-
-                                    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                                        <InfoItem
-                                            label="Invoice Number"
-                                            value={
-                                                item.purchase?.invoice_number ||
-                                                "N/A"
-                                            }
-                                        />
-
-                                        <InfoItem
-                                            label="Purchase Date"
-                                            value={dateFormat(
-                                                item.purchase?.purchase_date
-                                            )}
-                                        />
-
-                                        <InfoItem
-                                            label="Quantity"
-                                            value={String(
-                                                item.quantity ?? "N/A"
-                                            )}
-                                        />
-
-                                        <InfoItem
-                                            label="Purchase Price"
-                                            value={
-                                                money(item.purchase_price) ||
-                                                "Not set"
-                                            }
-                                        />
-
-                                        <InfoItem
-                                            label="MRP"
-                                            value={
-                                                money(item.mrp) ||
-                                                "Not set"
-                                            }
-                                        />
-
-                                        <InfoItem
-                                            label="Selling Price"
-                                            value={
-                                                money(item.selling_price) ||
-                                                "Not set"
-                                            }
-                                        />
-
-                                        <InfoItem
-                                            label="Discount"
-                                            value={
-                                                money(item.discount) ||
-                                                "₹0"
-                                            }
-                                        />
-
-                                        <InfoItem
-                                            label="Tax"
-                                            value={
-                                                money(item.tax) ||
-                                                "₹0"
-                                            }
-                                        />
-
-                                        <InfoItem
-                                            label="Total Amount"
-                                            value={
-                                                money(item.total_amount) ||
-                                                "₹0"
-                                            }
-                                        />
-
-                                        <InfoItem
-                                            label="Payment Status"
-                                            value={
-                                                item.purchase?.payment_status ||
-                                                "N/A"
-                                            }
-                                        />
-                                    </div>
-
-                                    <div className="mt-4">
-                                        <p className="mb-2 text-[10px] font-bold uppercase text-[#a0928c]">
-                                            Variant Attributes
-                                        </p>
-
-                                        <div className="flex flex-wrap gap-2">
-                                            {getAttributes(item).length >
-                                            0 ? (
-                                                getAttributes(item).map(
-                                                    (attr, index) => (
-                                                        <span
-                                                            key={index}
-                                                            className="rounded-md bg-[#fff0e7] px-3 py-2 text-[10px] font-semibold text-[#9a1e2f]"
-                                                        >
-                                                            {attr.name}:{" "}
-                                                            {attr.value}
-                                                        </span>
-                                                    )
-                                                )
-                                            ) : (
-                                                <span className="text-xs text-gray-400">
-                                                    No attributes
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </section>
-
-                {/* TRUST FEATURES */}
-
-                <section className="mt-6 grid grid-cols-2 gap-4 rounded-xl border border-[#eee3de] bg-white p-5 shadow-sm sm:grid-cols-4">
-
-                    <div className="flex items-center gap-3">
-                        <Truck
-                            size={21}
-                            className="text-[#9a1e2f]"
-                        />
-
-                        <div>
-                            <p className="text-xs font-bold text-[#30211d]">
-                                Fast Delivery
-                            </p>
-
-                            <p className="text-[10px] text-[#a0928c]">
-                                Quick order processing
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                        <ShieldCheck
-                            size={21}
-                            className="text-[#9a1e2f]"
-                        />
-
-                        <div>
-                            <p className="text-xs font-bold text-[#30211d]">
-                                Genuine Product
-                            </p>
-
-                            <p className="text-[10px] text-[#a0928c]">
-                                Quality assured
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                        <RefreshCcw
-                            size={21}
-                            className="text-[#9a1e2f]"
-                        />
-
-                        <div>
-                            <p className="text-xs font-bold text-[#30211d]">
-                                Customer Support
-                            </p>
-
-                            <p className="text-[10px] text-[#a0928c]">
-                                Help when needed
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                        <CheckCircle
-                            size={21}
-                            className="text-[#9a1e2f]"
-                        />
-
-                        <div>
-                            <p className="text-xs font-bold text-[#30211d]">
-                                Verified Items
-                            </p>
-
-                            <p className="text-[10px] text-[#a0928c]">
-                                Quality products
-                            </p>
-                        </div>
-                    </div>
-
-                </section>
             </div>
-        </main>
+        )}
+
+        {/* CAKE MESSAGE */}
+        <div className="mt-6">
+            <div className="mb-2 flex items-center justify-between">
+                <label
+                    htmlFor="cake-message"
+                    className="text-sm font-semibold text-gray-900"
+                >
+                    Message on Cake (Optional)
+                </label>
+
+                <span className="text-xs text-gray-400">
+                    {cakeMessage.length}/25
+                </span>
+            </div>
+
+            <input
+                id="cake-message"
+                type="text"
+                maxLength={25}
+                value={cakeMessage}
+                onChange={(e) => setCakeMessage(e.target.value)}
+                placeholder="e.g. Happy Birthday Rahul!"
+                className="h-11 w-full rounded-xl border border-gray-300 px-3.5 text-sm outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
+            />
+        </div>
+
+        {/* DELIVERY CHECK */}
+        <form
+            onSubmit={handleCheckDelivery}
+            className="mt-5 rounded-xl border border-orange-100 bg-[#fff7f2] p-4"
+        >
+            <label
+                htmlFor="delivery-pincode"
+                className="flex items-center gap-2 text-sm font-semibold text-gray-900"
+            >
+                <MapPin size={16} className="text-red-600" />
+                Check Delivery Availability
+            </label>
+
+            <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+                <input
+                    id="delivery-pincode"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={pincode}
+                    onChange={(e) => {
+                        setPincode(e.target.value.replace(/\D/g, ""));
+                        setDeliveryStatus(null);
+                    }}
+                    placeholder="Enter 6-digit PIN code"
+                    className="h-10 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-sm outline-none focus:border-red-500"
+                />
+
+                <button
+                    type="submit"
+                    className="h-10 rounded-lg bg-gray-900 px-4 text-xs font-bold text-white hover:bg-gray-800"
+                >
+                    Check
+                </button>
+            </div>
+
+            {deliveryStatus && (
+                <p
+                    className={`mt-2.5 flex items-center gap-1.5 text-xs font-medium ${
+                        deliveryStatus.type === "error"
+                            ? "text-red-600"
+                            : "text-gray-700"
+                    }`}
+                >
+                    {deliveryStatus.type === "error" ? (
+                        <AlertCircle size={14} />
+                    ) : (
+                        <CheckCircle2 size={14} className="text-emerald-600" />
+                    )}
+
+                    {deliveryStatus.text}
+                </p>
+            )}
+        </form>
+
+        {/* ACTION ERROR */}
+        {actionError && (
+            <p
+                role="alert"
+                className="mt-4 flex items-center gap-1.5 rounded-lg bg-red-50 p-3 text-xs font-semibold text-red-600"
+            >
+                <AlertCircle size={15} />
+                {actionError}
+            </p>
+        )}
+
+        {/* CART ACTIONS */}
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+
+            {/* QUANTITY STEPPER */}
+            {cartQty > 0 && !outOfStock ? (
+                <div className="flex h-12 flex-1 items-center justify-between rounded-full border border-gray-200 bg-white px-3 shadow-xs">
+                    <button
+                        type="button"
+                        onClick={() => handleChangeCartQty(-1)}
+                        aria-label="Decrease cart quantity"
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-gray-500 transition hover:bg-gray-100 hover:text-gray-900"
+                    >
+                        <Minus size={18} strokeWidth={1.75} />
+                    </button>
+
+                    <span className="text-base font-bold text-gray-900">
+                        {cartQty}
+                    </span>
+
+                    <button
+                        type="button"
+                        onClick={() => handleChangeCartQty(1)}
+                        disabled={cartQty >= maxQuantity}
+                        aria-label="Increase cart quantity"
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-gray-700 transition hover:bg-gray-100 hover:text-gray-900 disabled:opacity-40"
+                    >
+                        <Plus size={18} strokeWidth={1.75} />
+                    </button>
+                </div>
+            ) : (
+                /* ADD TO CART */
+                <button
+                    type="button"
+                    onClick={() => addToCart(false)}
+                    disabled={
+                        adding ||
+                        !selectedPurchase ||
+                        sellingPrice <= 0 ||
+                        outOfStock
+                    }
+                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-red-600 bg-white px-5 text-sm font-bold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:border-gray-300 disabled:text-gray-400"
+                >
+                    {adding ? (
+                        <>
+                            <Loader2 size={18} className="animate-spin" />
+                            Adding to Cart...
+                        </>
+                    ) : (
+                        <>
+                            <ShoppingCart size={18} />
+                            Add to Cart
+                        </>
+                    )}
+                </button>
+            )}
+
+            {/* BUY NOW */}
+            <button
+                type="button"
+                onClick={() => addToCart(true)}
+                disabled={
+                    adding ||
+                    !selectedPurchase ||
+                    sellingPrice <= 0 ||
+                    outOfStock
+                }
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-red-600 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600"
+            >
+                {adding ? (
+                    <Loader2 size={18} className="animate-spin" />
+                ) : (
+                    <ShoppingBag size={18} />
+                )}
+
+                {adding ? "Processing..." : "Buy Now"}
+            </button>
+        </div>
+
+        {/* CHEF NOTE */}
+        {product.chefNote && (
+            <div className="mt-6 rounded-xl border border-pink-100 bg-pink-50/70 p-4">
+                <h2 className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
+                    <Sparkles size={15} className="text-red-600" />
+                    In Our Chef's Words
+                </h2>
+
+                <p className="mt-1.5 text-xs leading-relaxed text-gray-600">
+                    {product.chefNote}
+                </p>
+            </div>
+        )}
+
+        {/* SKU */}
+        <div className="mt-4 flex items-center gap-2 text-xs text-gray-400">
+            <span className="font-medium text-gray-500">SKU:</span>
+            <span>{product.uniqueId}</span>
+        </div>
+
+        {/* CUSTOMER REVIEW IMAGES */}
+        {product.reviewImages.length > 0 && (
+            <div className="mt-7 border-t border-gray-100 pt-6">
+                <h2 className="text-base font-bold text-gray-900">
+                    Customer Photos
+                </h2>
+
+                <div className="mt-3 flex flex-wrap gap-2.5">
+                    {product.reviewImages.map((img, index) => (
+                        <img
+                            key={`${img}-${index}`}
+                            src={imageUrl(img)}
+                            alt={`Customer review ${index + 1}`}
+                            onError={(e) => {
+                                e.currentTarget.style.display = "none";
+                            }}
+                            className="h-16 w-16 rounded-xl border border-gray-200 object-cover transition hover:scale-105"
+                        />
+                    ))}
+                </div>
+        </div>
+    )}
+    </section>
+    </div>
+    </div>
+    </main>
     );
 }
 
-/* =====================================================
-   EXPORT
-===================================================== */
+/* ================= EXPORT ================= */
 
-export default function ProductDetails() {
-    return (
-        <Suspense
-            fallback={
-                <div className="flex min-h-screen items-center justify-center bg-[#fffaf7]">
-                    <Loader2
-                        className="animate-spin text-[#9a1e2f]"
-                        size={38}
-                    />
-                </div>
-            }
-        >
-            <ProductDetailsContent />
-        </Suspense>
-    );
+export default function ProductDetails(props: ProductDetailsProps) {
+    return <ProductDetailsContent {...props} />;
 }

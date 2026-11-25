@@ -1,8 +1,7 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 
 import {
@@ -20,21 +19,18 @@ import {
   GitBranch,
 } from "lucide-react";
 
-import axiosInstance from "@/app/api/axiosInstance";
-import ProjectApiList from "@/app/api/ProjectApiList";
-
 /* =====================================================
    TYPES
 ===================================================== */
 
-type SubCategory = {
+export type SubCategory = {
   id: number;
   category_id: number;
   sub_category_name: string;
   status?: string;
 };
 
-type Category = {
+export type Category = {
   id: number;
   branch_code: string;
   category_name: string;
@@ -43,6 +39,15 @@ type Category = {
 };
 
 type MenuSidebarProps = {
+  categories: Category[];
+  loading: boolean;
+  error?: string;
+  selectedBranch: string;
+  activeCategory: string;
+  activeSubCategory: string;
+  onBranchChange: (branchCode: string) => void;
+  onCategoryChange: (categoryId: string, subCategoryId?: string) => void;
+  onCustomCake: () => void;
   mobileOpen?: boolean;
   onMobileClose?: () => void;
 };
@@ -78,95 +83,22 @@ const getCategoryIcon = (name: string) => {
 ===================================================== */
 
 export default function MenuSidebar({
+  categories: menuCategories,
+  loading,
+  error,
+  selectedBranch,
+  activeCategory,
+  activeSubCategory,
+  onBranchChange,
+  onCategoryChange,
+  onCustomCake,
   mobileOpen = false,
   onMobileClose,
 }: MenuSidebarProps) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-
-  /* ===================================================
-     URL FILTERS
-  =================================================== */
-
-  const activeCategory = searchParams.get("category") || "all";
-  const activeSubCategory = searchParams.get("subcategory") || "";
-
-  /* ===================================================
-     STATES
-  =================================================== */
-
-  const [menuCategories, setMenuCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  // Branch selection
-  const [selectedBranch, setSelectedBranch] = useState("all");
-
   // Open category
   const [openCategoryId, setOpenCategoryId] = useState<number | null>(() => {
-    const categoryId = searchParams.get("category");
-    return categoryId ? Number(categoryId) : null;
+    return activeCategory === "all" ? null : Number(activeCategory);
   });
-
-  /* ===================================================
-     FETCH MENU CATEGORIES
-  =================================================== */
-
-  useEffect(() => {
-    let isMounted = true;
-
-    const fetchMenuCategories = async () => {
-      try {
-        setLoading(true);
-
-        const response = await axiosInstance.get(
-          ProjectApiList.menuCategories
-        );
-
-        if (!isMounted) return;
-
-        if (response.data?.success) {
-          const categories = Array.isArray(response.data.data)
-            ? response.data.data
-            : [];
-
-          const activeCategories = categories
-            .filter(
-              (category: Category) => category.status === "Active"
-            )
-            .map((category: Category) => ({
-              ...category,
-              sub_categories: Array.isArray(category.sub_categories)
-                ? category.sub_categories.filter(
-                    (subCategory) => subCategory.status === "Active"
-                  )
-                : [],
-            }));
-
-          setMenuCategories(activeCategories);
-
-          console.log("Menu Categories:", activeCategories);
-        } else {
-          setMenuCategories([]);
-        }
-      } catch (error) {
-        console.error("Menu Categories Fetch Error:", error);
-
-        if (isMounted) {
-          setMenuCategories([]);
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    };
-
-    fetchMenuCategories();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   /* ===================================================
      GET UNIQUE BRANCHES
@@ -197,75 +129,11 @@ export default function MenuSidebar({
   }, [menuCategories, selectedBranch]);
 
   /* ===================================================
-     SYNC OPEN CATEGORY WITH URL
-  =================================================== */
-
-  useEffect(() => {
-    const categoryId = searchParams.get("category");
-
-    if (categoryId) {
-      setOpenCategoryId(Number(categoryId));
-    } else {
-      setOpenCategoryId(null);
-    }
-  }, [activeCategory, searchParams]);
-
-  /* ===================================================
      CHANGE BRANCH
   =================================================== */
 
-  const handleBranchChange = (branchCode: string) => {
-    setSelectedBranch(branchCode);
-    setOpenCategoryId(null);
-
-    // Purane category filters remove karo
-    const params = new URLSearchParams(searchParams.toString());
-
-    params.delete("category");
-    params.delete("subcategory");
-    params.delete("page");
-
-    const query = params.toString();
-
-    router.push(query ? `/menu?${query}` : "/menu", {
-      scroll: false,
-    });
-  };
-
-  /* ===================================================
-     CHANGE CATEGORY
-  =================================================== */
-
-  const changeCategory = (
-    categoryId: string,
-    subCategoryId?: string
-  ) => {
-    const params = new URLSearchParams(searchParams.toString());
-
-    if (categoryId === "all") {
-      params.delete("category");
-      params.delete("subcategory");
-      setOpenCategoryId(null);
-    } else {
-      params.set("category", categoryId);
-
-      if (subCategoryId) {
-        params.set("subcategory", subCategoryId);
-      } else {
-        params.delete("subcategory");
-      }
-
-      setOpenCategoryId(Number(categoryId));
-    }
-
-    params.delete("page");
-
-    const query = params.toString();
-
-    router.push(query ? `/menu?${query}` : "/menu", {
-      scroll: false,
-    });
-
+  const changeCategory = (categoryId: string, subCategoryId?: string) => {
+    onCategoryChange(categoryId, subCategoryId);
     onMobileClose?.();
   };
 
@@ -351,7 +219,7 @@ export default function MenuSidebar({
           <select
             id="menu-branch"
             value={selectedBranch}
-            onChange={(e) => handleBranchChange(e.target.value)}
+            onChange={(e) => onBranchChange(e.target.value)}
             className="
               w-full cursor-pointer rounded-[12px]
               border border-[#eadbd5] bg-white
@@ -424,7 +292,13 @@ export default function MenuSidebar({
 
         {/* EMPTY */}
 
-        {!loading && filteredCategories.length === 0 && (
+        {!loading && error && (
+          <p className="px-3 py-5 text-center text-[10px] text-[#9a1e2f]">
+            {error}
+          </p>
+        )}
+
+        {!loading && !error && filteredCategories.length === 0 && (
           <p className="px-3 py-5 text-center text-[10px] text-[#8a7771]">
             No categories available for this branch.
           </p>
@@ -433,6 +307,7 @@ export default function MenuSidebar({
         {/* DYNAMIC CATEGORIES */}
 
         {!loading &&
+          !error &&
           filteredCategories.map((category) => {
             const subCategories = category.sub_categories || [];
 
@@ -730,7 +605,7 @@ export default function MenuSidebar({
 
             <button
               type="button"
-              onClick={() => router.push("/custom-cakes")}
+              onClick={onCustomCake}
               className="
                 mt-4 inline-flex items-center gap-2
                 text-[8px] font-bold text-white

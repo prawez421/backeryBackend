@@ -137,35 +137,6 @@ class PurchaseController extends Controller
         ]);
     }
 
-// publice api website 
- 
-// =========================================
-// PUBLIC WEBSITE MENU PRODUCTS
-// =========================================
-public function menuproducts(Request $request)
-{
-   $products = Product::query()
-    ->where('status', 'Active')
-    ->with([
-        'category',
-        'subCategory',
-        'brand',
-        'unit',
-        'purchaseItems' => function ($query) {
-            $query->orderByDesc('id');
-        },
-        'purchaseItems.purchase',
-    ])
-    ->orderBy('product_name', 'asc')
-    ->get();
-
-    return response()->json([
-        'success' => true,
-        'message' => 'Menu products fetched successfully.',
-        'data' => $products,
-    ], 200);
-}
-
     // =========================================
     // STORE PURCHASE
     // =========================================
