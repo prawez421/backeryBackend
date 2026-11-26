@@ -30,6 +30,8 @@ export default function LoginPage() {
       return;
     }
 
+    if (loading) return;
+
     setLoading(true);
 
     try {
@@ -52,20 +54,44 @@ export default function LoginPage() {
         return;
       }
 
+      if (!user) {
+        toast.error("Login response mein user data nahi mila.");
+        return;
+      }
+
+      // Save authentication token
       saveToken(token);
 
-      if (user) {
-        saveUser(user);
-      }
+      // Save logged-in user details
+      saveUser(user);
+
+      // Notify Navbar about authentication changes
+      window.dispatchEvent(new Event("auth-updated"));
 
       toast.success("Login successful!");
 
-      router.push("/inventory");
+      // Role-based redirect
+      const role = String(user.role ?? "")
+        .trim()
+        .toLowerCase();
 
+      if (role === "user") {
+        router.replace("/menu");
+      } else if (role === "manager") {
+        router.replace("/inventory");
+      } else if (role === "admin") {
+        router.replace("/inventory");
+      } else {
+        router.replace("/");
+      }
     } catch (err: unknown) {
       console.error("Login Error:", err);
 
-      if (typeof err === "object" && err !== null && "response" in err) {
+      if (
+        typeof err === "object" &&
+        err !== null &&
+        "response" in err
+      ) {
         const axiosError = err as {
           response?: {
             data?: {
@@ -81,8 +107,8 @@ export default function LoginPage() {
           const firstKey = Object.keys(data.errors)[0];
 
           toast.error(
-            data.errors[firstKey]?.[0] ||
-            "Please check your input."
+            data.errors[firstKey]?.[0] ??
+              "Please check your input."
           );
         } else if (data?.message) {
           toast.error(data.message);
@@ -103,6 +129,7 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-[#fff8f3] px-4 py-10">
       <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-xl">
 
+        {/* Logo */}
         <div className="mb-8 text-center">
           <Link
             href="/"
@@ -116,6 +143,7 @@ export default function LoginPage() {
           </p>
         </div>
 
+        {/* Heading */}
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-gray-900">
             Login
@@ -126,8 +154,10 @@ export default function LoginPage() {
           </p>
         </div>
 
+        {/* Login Form */}
         <form onSubmit={handleSubmit} className="space-y-5">
 
+          {/* Email */}
           <div>
             <label
               htmlFor="email"
@@ -144,10 +174,12 @@ export default function LoginPage() {
               placeholder="you@example.com"
               autoComplete="email"
               required
-              className="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none transition focus:border-[#8b4513] focus:ring-2 focus:ring-[#8b4513]/20"
+              disabled={loading}
+              className="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none transition focus:border-[#8b4513] focus:ring-2 focus:ring-[#8b4513]/20 disabled:bg-gray-100"
             />
           </div>
 
+          {/* Password */}
           <div>
             <div className="mb-2 flex items-center justify-between">
               <label
@@ -174,7 +206,8 @@ export default function LoginPage() {
                 placeholder="Enter your password"
                 autoComplete="current-password"
                 required
-                className="w-full rounded-lg border border-gray-300 px-4 py-3 pr-20 text-sm outline-none transition focus:border-[#8b4513] focus:ring-2 focus:ring-[#8b4513]/20"
+                disabled={loading}
+                className="w-full rounded-lg border border-gray-300 px-4 py-3 pr-20 text-sm outline-none transition focus:border-[#8b4513] focus:ring-2 focus:ring-[#8b4513]/20 disabled:bg-gray-100"
               />
 
               <button
@@ -187,6 +220,7 @@ export default function LoginPage() {
             </div>
           </div>
 
+          {/* Remember Me */}
           <div className="flex items-center">
             <input
               id="rememberMe"
@@ -204,6 +238,7 @@ export default function LoginPage() {
             </label>
           </div>
 
+          {/* Submit */}
           <button
             type="submit"
             disabled={loading}
@@ -213,6 +248,7 @@ export default function LoginPage() {
           </button>
         </form>
 
+        {/* Register */}
         <p className="mt-6 text-center text-sm text-gray-600">
           Don&apos;t have an account?{" "}
           <Link
@@ -223,6 +259,7 @@ export default function LoginPage() {
           </Link>
         </p>
 
+        {/* Back to Home */}
         <div className="mt-5 text-center">
           <Link
             href="/"

@@ -8,16 +8,20 @@ import type { ReactNode } from "react";
 
 type PriceRowProps = {
   label: string;
-  value: number;
+  value: number | string;
+  subtitle?: string;
 
-  // Discount jaise negative amount ke liye
+  // Use for negative values such as discounts.
   isDiscount?: boolean;
 
-  // Grand Total ko highlight karne ke liye
+  // Highlight the grand total.
   isTotal?: boolean;
 
-  // ₹0 hone par "Free" show karna ho
+  // Display "Free" when the value is zero.
   showFree?: boolean;
+
+  // Backend sync ke dauran loading state
+  isLoading?: boolean;
 
   // Optional icon / extra text
   icon?: ReactNode;
@@ -30,38 +34,37 @@ type PriceRowProps = {
 export default function PriceRow({
   label,
   value,
+  subtitle = "Final payable amount",
   isDiscount = false,
   isTotal = false,
   showFree = false,
+  isLoading = false,
   icon,
 }: PriceRowProps) {
+  const numericValue = Number(value);
+  const safeValue = Number.isFinite(numericValue) ? numericValue : 0;
+
   /* ===================================================
      FORMAT PRICE
   =================================================== */
 
-  const formattedPrice = Math.abs(value).toLocaleString(
-    "en-IN",
-    {
-      maximumFractionDigits: 2,
-    }
-  );
+  const formattedPrice = Math.abs(safeValue).toLocaleString("en-IN", {
+    maximumFractionDigits: 2,
+  });
 
   /* ===================================================
      VALUE TEXT
   =================================================== */
 
   const getValueText = () => {
-    // Delivery = 0
-    if (showFree && value === 0) {
+    if (showFree && safeValue === 0) {
       return "Free";
     }
 
-    // Discount
     if (isDiscount) {
       return `- ₹${formattedPrice}`;
     }
 
-    // Normal price
     return `₹${formattedPrice}`;
   };
 
@@ -105,24 +108,28 @@ export default function PriceRow({
               text-[#9a8780]
             "
           >
-            Final payable amount
+            {subtitle}
           </p>
         </div>
 
         {/* TOTAL */}
 
-        <p
-          className="
-            font-serif
-            text-[24px]
-            font-semibold
-            text-[#9a1e2f]
+        {isLoading ? (
+          <div className="h-7 w-24 animate-pulse rounded-lg bg-[#F5E9E5]" />
+        ) : (
+          <p
+            className="
+              font-serif
+              text-[24px]
+              font-semibold
+              text-[#9a1e2f]
 
-            sm:text-[27px]
-          "
-        >
-          ₹{formattedPrice}
-        </p>
+              sm:text-[27px]
+            "
+          >
+            ₹{formattedPrice}
+          </p>
+        )}
       </div>
     );
   }
@@ -182,24 +189,28 @@ export default function PriceRow({
 
       {/* RIGHT */}
 
-      <span
-        className={`
-          text-[12px]
-          font-semibold
+      {isLoading ? (
+        <div className="h-4 w-16 animate-pulse rounded bg-[#F5E9E5]" />
+      ) : (
+        <span
+          className={`
+            text-[12px]
+            font-semibold
 
-          sm:text-[13px]
+            sm:text-[13px]
 
-          ${
-            isDiscount
-              ? "text-[#2f8a59]"
-              : showFree && value === 0
+            ${
+              isDiscount
+                ? "text-[#2f8a59]"
+                : showFree && safeValue === 0
                 ? "text-[#2f8a59]"
                 : "text-[#30211d]"
-          }
-        `}
-      >
-        {getValueText()}
-      </span>
+            }
+          `}
+        >
+          {getValueText()}
+        </span>
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { motion } from "framer-motion";
+import { toast } from "sonner";
 
 import {
   Heart,
@@ -12,23 +13,52 @@ import {
   Sparkles,
 } from "lucide-react";
 
+import axiosInstance from "@/app/api/axiosInstance";
+import ProjectApiList from "@/app/api/ProjectApiList";
+
 import type { Product } from "./ProductsGrid";
 
 /* =====================================================
-   PROPS
+   PROPS & STORAGE KEYS
 ===================================================== */
 
 type ProductCardProps = {
   product: Product;
 };
 
-/* =====================================================
-   CART ITEM TYPE
-===================================================== */
+const GUEST_SESSION_KEY = "alibros-guest-session-id";
+const FALLBACK_IMAGE = "/images/placeholder-product.png";
 
-type CartItem = Product & {
-  quantity: number;
-};
+function getGuestSessionId(): string {
+  if (typeof window === "undefined") return "";
+  let sessionId = localStorage.getItem(GUEST_SESSION_KEY);
+  if (!sessionId) {
+    sessionId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `guest_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(GUEST_SESSION_KEY, sessionId);
+  }
+  return sessionId;
+}
+
+function getCartHeaders() {
+  if (typeof window === "undefined") return {};
+
+  const token =
+    localStorage.getItem("token") || localStorage.getItem("user_token");
+  const sessionId = getGuestSessionId();
+
+  const headers: Record<string, string> = {};
+  if (sessionId) {
+    headers["X-Session-Id"] = sessionId;
+  }
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  return headers;
+}
 
 /* =====================================================
    PRODUCT CARD
@@ -41,7 +71,6 @@ export default function ProductCard({
 
   const [liked, setLiked] = useState(false);
   const [adding, setAdding] = useState(false);
-//  console.log(product)
 
   const handleViewDetails = () => {
     router.push(`/menu?id=${product.id}`);
@@ -68,95 +97,65 @@ export default function ProductCard({
     ? formatName(product.subcategory)
     : formatName(product.category);
 
-  /* ===================================================
-     ADD TO CART
+  const imageSrc =
+    product.image && product.image.trim() !== ""
+      ? product.image
+      : FALLBACK_IMAGE;
 
-     1. Existing cart localStorage se read hoga
-     2. Product already hai to quantity +1
-     3. Naya product hai to quantity 1
-     4. Cart save hoga
-     5. /cart page open hoga
+  /* ===================================================
+     ADD TO CART (BACKEND API)
   =================================================== */
 
-  const handleAddToCart = () => {
+  const handleAddToCart = async () => {
+    if (adding) return;
+
     try {
       setAdding(true);
 
-      const savedCart =
-        localStorage.getItem("alibros-cart");
+      const sessionId = getGuestSessionId();
 
-      let cart: CartItem[] = [];
+      const response = await axiosInstance.post(
+        ProjectApiList.cartAdd,
+        {
+          product_id: product.id,
+          purchase_item_id: product.purchaseItemId,
+          quantity: 1,
+          session_id: sessionId,
+        },
+        {
+          headers: getCartHeaders(),
+        }
+      );
 
-      if (savedCart) {
-        try {
-          cart = JSON.parse(savedCart);
-        } catch {
-          cart = [];
+      const data = response?.data;
+      let totalCount: number | undefined;
+
+      if (typeof data?.total_items === "number") {
+        totalCount = data.total_items;
+      } else {
+        const items = data?.cart?.items ?? data?.items;
+        if (Array.isArray(items)) {
+          totalCount = items.reduce(
+            (sum: number, item: { quantity?: number }) =>
+              sum + (Number(item?.quantity) || 1),
+            0
+          );
         }
       }
 
-      /* ===============================================
-         CHECK PRODUCT ALREADY EXISTS
-      ================================================ */
-
-      const existingProductIndex =
-        cart.findIndex(
-          (item) => item.id === product.id
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("cart-updated", {
+            detail: { count: totalCount },
+          })
         );
-
-      if (existingProductIndex !== -1) {
-        /* =============================================
-           PRODUCT ALREADY IN CART
-           QUANTITY + 1
-        ============================================== */
-
-        cart[existingProductIndex] = {
-          ...cart[existingProductIndex],
-          quantity:
-            (cart[existingProductIndex].quantity || 1) +
-            1,
-        };
-      } else {
-        /* =============================================
-           NEW PRODUCT
-        ============================================== */
-
-        cart.push({
-          ...product,
-          quantity: 1,
-        });
       }
 
-      /* ===============================================
-         SAVE CART
-      ================================================ */
-
-      localStorage.setItem(
-        "alibros-cart",
-        JSON.stringify(cart)
-      );
-
-      /* ===============================================
-         UPDATE NAVBAR CART COUNT
-
-         Navbar same event listen kar sakta hai.
-      ================================================ */
-
-      window.dispatchEvent(
-        new Event("cart-updated")
-      );
-
-      /* ===============================================
-         GO TO CART
-      ================================================ */
-
+      toast.success(`${product.name} added to cart.`);
       router.push("/cart");
     } catch (error) {
-      console.error(
-        "Add to cart error:",
-        error
-      );
-
+      console.error("Add to cart error:", error);
+      toast.error("Could not add item to cart. Please try again.");
       setAdding(false);
     }
   };
@@ -206,7 +205,7 @@ export default function ProductCard({
           className="absolute inset-0 h-full w-full"
         >
           <Image
-            src={product.image}
+            src={imageSrc}
             alt={product.name}
             fill
             unoptimized
@@ -717,9 +716,6 @@ export default function ProductCard({
 
 /* =====================================================
    FORMAT CATEGORY NAME
-
-   birthday -> Birthday
-   chocolate -> Chocolate
 ===================================================== */
 
 function formatName(value: string) {

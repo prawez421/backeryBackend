@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState } from "react";
@@ -13,8 +12,6 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   AlertTriangle,
-  CalendarClock,
-  History,
   BarChart3,
   Settings,
   LogOut,
@@ -23,14 +20,7 @@ import {
   ChevronRight,
   ChevronDown,
   Ruler,
-  Layers,
   Settings2,
-  ChefHat,
-  ClipboardList,
-  Factory,
-  Trash2,
-  ShoppingBag,
-  Cake,
 } from "lucide-react";
 
 import { toast } from "sonner";
@@ -42,47 +32,101 @@ type SidebarProps = {
   onClose: () => void;
 };
 
-const masterItems = [
-{ label: "Vendor Master", href: "/inventory/master_setup/vendor", icon: Truck },
-{ label: "Unit Master", href: "/inventory/master_setup/units", icon: Ruler },
-{ label: "Category Master", href: "/inventory/master_setup/category", icon: Tags },
-{ label: "Sub Category Master", href: "/inventory/master_setup/sub_category", icon: Tags },
-{ label: "Brands Master", href: "/inventory/master_setup/brands", icon: Tags },
-  { label: "Attribute Master", href: "/inventory/master_setup/attributes", icon: Settings2 },
-  { label: "Product Master", href: "/inventory/master_setup/products", icon: Package },
-  // { label: "Raw Material Master", href: "/inventory/master_setup/raw-materials", icon: Layers },
-  // { label: "Recipe Master", href: "/inventory/master_setup/recipes", icon: ChefHat },
+type SubItem = {
+  label: string;
+  href: string;
+};
+
+type MenuItem = {
+  label: string;
+  href?: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  subItems?: SubItem[];
+};
+
+const masterItems: SubItem[] = [
+  { label: "Vendor Master", href: "/inventory/master_setup/vendor" },
+  { label: "Unit Master", href: "/inventory/master_setup/units" },
+  { label: "Category Master", href: "/inventory/master_setup/category" },
+  { label: "Sub Category Master", href: "/inventory/master_setup/sub_category" },
+  { label: "Brands Master", href: "/inventory/master_setup/brands" },
+  { label: "Attribute Master", href: "/inventory/master_setup/attributes" },
+  { label: "Product Master", href: "/inventory/master_setup/products" },
 ];
 
-const menuItems = [
-  { label: "Purchase ", href: "/inventory/purchase", icon: ArrowDownToLine },
-  { label: "Production Management", href: "/inventory/production", icon: Factory },
-  { label: "Stock Out / Consumption", href: "/inventory/stock-out", icon: ArrowUpFromLine },
-  { label: "Finished Goods", href: "/inventory/finished-goods", icon: Cake },
-  { label: "Wastage Management", href: "/inventory/wastage", icon: Trash2 },
-  { label: "Low Stock", href: "/inventory/low-stock", icon: AlertTriangle },
-  { label: "Expiry Management", href: "/inventory/expiry", icon: CalendarClock },
-  { label: "Stock History", href: "/inventory/history", icon: History },
-  { label: "Reports", href: "/inventory/reports", icon: BarChart3 },
-  { label: "Settings", href: "/inventory/settings", icon: Settings },
+const masterIcons: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
+  "/inventory/master_setup/vendor": Truck,
+  "/inventory/master_setup/units": Ruler,
+  "/inventory/master_setup/category": Tags,
+  "/inventory/master_setup/sub_category": Tags,
+  "/inventory/master_setup/brands": Tags,
+  "/inventory/master_setup/attributes": Settings2,
+  "/inventory/master_setup/products": Package,
+};
+
+const menuItems: MenuItem[] = [
+  {
+    label: "Purchase",
+    href: "/inventory/purchase",
+    icon: ArrowDownToLine,
+  },
+  {
+    label: "Sell Products",
+    icon: ArrowUpFromLine,
+    subItems: [
+      { label: "Sell Product", href: "/inventory/sell/new" },
+      { label: "Order List", href: "/inventory/sell/orders" },
+    ],
+  },
+  {
+    label: "Reports",
+    icon: BarChart3,
+    subItems: [
+      { label: "Vendor Purchases", href: "/inventory/reports/vendor-purchases" },
+      { label: "Sales Analysis", href: "/inventory/reports/sales-analysis" },
+      { label: "Stock Inventory", href: "/inventory/reports/stock-inventory" },
+    ],
+  },
+  {
+    label: "Settings",
+    href: "/inventory/settings",
+    icon: Settings,
+  },
 ];
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
 
-  const [masterOpen, setMasterOpen] = useState(
-    () => masterItems.some(
-      (item) => pathname === item.href || pathname.startsWith(item.href + "/")
-    )
-  );
+  const isPathActive = (href?: string) => {
+    if (!href) return false;
+    return pathname === href || pathname.startsWith(href + "/");
+  };
+
+  const isMasterActive = masterItems.some((item) => isPathActive(item.href));
+
+  const [masterOpen, setMasterOpen] = useState<boolean>(() => isMasterActive);
+
+  // Sub-menu dropdowns ke liye open state (key = item.label)
+  const [openMenus, setOpenMenus] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    menuItems.forEach((item) => {
+      if (item.subItems?.some((sub) => isPathActive(sub.href))) {
+        initial[item.label] = true;
+      }
+    });
+    return initial;
+  });
 
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const isMasterActive = masterItems.some(
-    (item) => pathname === item.href || pathname.startsWith(item.href + "/")
-  );
+  const toggleSubMenu = (label: string) => {
+    setOpenMenus((prev) => ({
+      ...prev,
+      [label]: !prev[label],
+    }));
+  };
 
   const handleLogout = async () => {
     if (loggingOut) return;
@@ -200,11 +244,8 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
             {masterOpen && (
               <div className="ml-5 mt-2 space-y-1 border-l-2 border-orange-100 pl-3">
                 {masterItems.map((item) => {
-                  const Icon = item.icon;
-
-                  const active =
-                    pathname === item.href ||
-                    pathname.startsWith(item.href + "/");
+                  const Icon = masterIcons[item.href] || Package;
+                  const active = isPathActive(item.href);
 
                   return (
                     <Link
@@ -229,15 +270,67 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           {/* Inventory Operations */}
           {menuItems.map((item) => {
             const Icon = item.icon;
+            const hasSubItems = Boolean(item.subItems && item.subItems.length > 0);
+            const isSubActive =
+              item.subItems?.some((sub) => isPathActive(sub.href)) ?? false;
+            const isOpenMenu = Boolean(openMenus[item.label]);
+            const active = isPathActive(item.href) || isSubActive;
 
-            const active =
-              pathname === item.href ||
-              pathname.startsWith(item.href + "/");
+            if (hasSubItems) {
+              return (
+                <div key={item.label}>
+                  <button
+                    type="button"
+                    onClick={() => toggleSubMenu(item.label)}
+                    aria-expanded={isOpenMenu}
+                    className={`flex w-full items-center justify-between rounded-xl px-3 py-3 text-sm font-medium ${
+                      active
+                        ? "bg-orange-50 text-orange-600"
+                        : "text-gray-600 hover:bg-orange-50 hover:text-orange-600"
+                    }`}
+                  >
+                    <span className="flex items-center gap-3">
+                      <Icon size={19} />
+                      {item.label}
+                    </span>
+
+                    {isOpenMenu ? (
+                      <ChevronDown size={17} />
+                    ) : (
+                      <ChevronRight size={17} />
+                    )}
+                  </button>
+
+                  {isOpenMenu && (
+                    <div className="ml-5 mt-2 space-y-1 border-l-2 border-orange-100 pl-3">
+                      {item.subItems!.map((sub) => {
+                        const subActive = isPathActive(sub.href);
+                        return (
+                          <Link
+                            key={sub.href}
+                            href={sub.href}
+                            onClick={onClose}
+                            className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-xs font-medium ${
+                              subActive
+                                ? "bg-orange-500 text-white"
+                                : "text-gray-600 hover:bg-orange-50 hover:text-orange-600"
+                            }`}
+                          >
+                            <span>{sub.label}</span>
+                            {subActive && <ChevronRight size={15} />}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            }
 
             return (
               <Link
-                key={item.href}
-                href={item.href}
+                key={item.href || item.label}
+                href={item.href || "#"}
                 onClick={onClose}
                 className={`flex items-center justify-between rounded-xl px-3 py-3 text-sm font-medium ${
                   active

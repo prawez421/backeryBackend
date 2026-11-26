@@ -120,6 +120,7 @@ function formatProducts(apiProducts: ApiProduct[]): Product[] {
 
     return {
       id: Number(item.id),
+      purchaseItemId: purchase?.id,
       branchCode: item.branch_code || "",
       categoryId: categoryId != null ? Number(categoryId) : null,
       subcategoryId:

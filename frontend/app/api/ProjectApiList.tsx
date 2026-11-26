@@ -46,7 +46,7 @@ const ProjectApiList = {
   attributeUpdate: (id: number | string) => `/attributes/${id}`,
   attributeDelete: (id: number | string) => `/attributes/${id}`,
 
-  // products 
+  // products
   // Product Master APIs
   productList: "/products",
   productCreate: "/products",
@@ -66,15 +66,28 @@ const ProjectApiList = {
   purchaseUpdate: (id: number | string) => `/purchases/${id}`,
   purchaseDelete: (id: number | string) => `/purchases/${id}`,
 
+// orders 
+  myOrders: "/orders/my",
 
+  // ===============================
+  // CART APIs
+  // ===============================
+  cartGet: "/cart",
+  cartAdd: "/cart/add",
+  cartUpdateItem: (itemId: number | string) => `/cart/item/${itemId}`,
+  cartRemoveItem: (itemId: number | string) => `/cart/item/${itemId}`,
+  cartClear: "/cart/clear",
 
-  // public main frontend website 
+  // public main frontend website
   menuCategories: "/menu/categories",
   menuSubCategories: "/menu/sub-categories",
   menuProducts: "/menu/products",
   menuProductDetails: (id: number | string) => `/menu/products/${id}`,
-  
 
+  // ProjectApiList.ts
+checkoutPreparePayment: "/checkout/prepare-payment",
+paymentCreateOrder: "/payment/create-order",
+paymentVerify: "/payment/verify",
 
 };
 

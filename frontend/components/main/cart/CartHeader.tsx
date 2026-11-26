@@ -1,15 +1,108 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ShoppingBag } from "lucide-react";
+import { toast } from "sonner";
+
+import axiosInstance from "@/app/api/axiosInstance";
+import ProjectApiList from "@/app/api/ProjectApiList";
 
 type CartHeaderProps = {
-  totalItems: number;
+  totalItems?: number;
 };
 
-export default function CartHeader({
-  totalItems,
-}: CartHeaderProps) {
+const GUEST_SESSION_KEY = "alibros-guest-session-id";
+
+function getCartHeaders() {
+  if (typeof window === "undefined") return {};
+
+  const token =
+    localStorage.getItem("token") || localStorage.getItem("user_token");
+  const sessionId = localStorage.getItem(GUEST_SESSION_KEY);
+
+  const headers: Record<string, string> = {};
+  if (sessionId) {
+    headers["X-Session-Id"] = sessionId;
+  }
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  return headers;
+}
+
+export default function CartHeader({ totalItems }: CartHeaderProps) {
+  const [count, setCount] = useState<number>(
+    typeof totalItems === "number" ? totalItems : 0
+  );
+
+  const [loadingCount, setLoadingCount] = useState<boolean>(
+    typeof totalItems !== "number"
+  );
+
+  // Keep the header count synchronized with the parent value.
+  useEffect(() => {
+    if (typeof totalItems === "number") {
+      setCount(totalItems);
+      setLoadingCount(false);
+    }
+  }, [totalItems]);
+
+  const fetchBackendCartCount = useCallback(async () => {
+    if (typeof totalItems === "number") return;
+
+    try {
+      const response = await axiosInstance.get(ProjectApiList.cartGet, {
+        headers: getCartHeaders(),
+      });
+
+      const data = response?.data;
+      let nextCount = 0;
+
+      if (typeof data?.total_items === "number") {
+        nextCount = data.total_items;
+      } else {
+        const items = data?.cart?.items ?? data?.items ?? [];
+        if (Array.isArray(items)) {
+          nextCount = items.reduce(
+            (sum: number, item: { quantity?: number }) =>
+              sum + (Number(item?.quantity) || 1),
+            0
+          );
+        }
+      }
+
+      setCount(nextCount);
+    } catch (error) {
+      console.error("CartHeader count fetch error:", error);
+      toast.error("Could not load your cart count.");
+    } finally {
+      setLoadingCount(false);
+    }
+  }, [totalItems]);
+
+  useEffect(() => {
+    if (typeof totalItems === "number") return;
+
+    fetchBackendCartCount();
+
+    const handleCartUpdated = (event: Event) => {
+      const customEvent = event as CustomEvent<{ count?: number }>;
+      if (typeof customEvent?.detail?.count === "number") {
+        setCount(customEvent.detail.count);
+        setLoadingCount(false);
+      } else {
+        fetchBackendCartCount();
+      }
+    };
+
+    window.addEventListener("cart-updated", handleCartUpdated);
+    return () => {
+      window.removeEventListener("cart-updated", handleCartUpdated);
+    };
+  }, [totalItems, fetchBackendCartCount]);
+
   return (
     <div
       className="
@@ -53,10 +146,7 @@ export default function CartHeader({
               text-[#9a1e2f]
             "
           >
-            <ShoppingBag
-              size={13}
-              strokeWidth={1.8}
-            />
+            <ShoppingBag size={13} strokeWidth={1.8} />
           </div>
 
           <span
@@ -74,13 +164,7 @@ export default function CartHeader({
 
         {/* TITLE */}
 
-        <div
-          className="
-            flex
-            items-center
-            gap-3
-          "
-        >
+        <div className="flex items-center gap-3">
           <h1
             className="
               font-serif
@@ -99,7 +183,7 @@ export default function CartHeader({
 
           {/* ITEM COUNT */}
 
-          {totalItems > 0 && (
+          {!loadingCount && count > 0 && (
             <span
               className="
                 flex
@@ -115,7 +199,7 @@ export default function CartHeader({
                 text-white
               "
             >
-              {totalItems}
+              {count}
             </span>
           )}
         </div>
@@ -131,9 +215,11 @@ export default function CartHeader({
             sm:text-[13px]
           "
         >
-          {totalItems > 0
-            ? `${totalItems} ${
-                totalItems === 1 ? "item" : "items"
+          {loadingCount
+            ? "Loading your shopping cart..."
+            : count > 0
+            ? `${count} ${
+                count === 1 ? "item" : "items"
               } in your shopping cart.`
             : "Your shopping cart is currently empty."}
         </p>
@@ -180,7 +266,6 @@ export default function CartHeader({
             group-hover:-translate-x-1
           "
         />
-
         Continue Shopping
       </Link>
     </div>

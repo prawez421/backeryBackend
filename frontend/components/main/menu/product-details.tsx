@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import axiosInstance from "@/app/api/axiosInstance";
+import ProjectApiList from "@/app/api/ProjectApiList";
 import { STORAGE_URL } from "@/app/api/BaseUrls";
 import {
     AlertCircle,
@@ -91,23 +94,54 @@ type Product = {
     reviewImages: string[];
 };
 
-type CartItem = {
-    id: number;
-    cartKey: string;
-    name: string;
-    image: string;
-    price: number;
-    oldPrice: number;
-    purchaseItemId: number;
-    selectedAttributes: Record<string, unknown> | unknown[] | null | undefined;
-    cakeMessage: string;
+type BackendCartItem = {
+    id: number | string;
+    product_id: number | string;
+    purchase_item_id: number | string | null;
     quantity: number;
+    cake_message?: string | null;
+};
+
+type CartResponse = {
+    cart?: {
+        items?: BackendCartItem[];
+    };
+    items?: BackendCartItem[];
+    total_items?: number;
 };
 
 /* ================= CONFIG ================= */
 
 const PLACEHOLDER = "/images/product-placeholder.png";
-const CART_STORAGE_KEY = "alibros-cart";
+const GUEST_SESSION_KEY = "alibros-guest-session-id";
+
+function getGuestSessionId(): string {
+    let sessionId = localStorage.getItem(GUEST_SESSION_KEY);
+
+    if (!sessionId) {
+        sessionId =
+            typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                ? crypto.randomUUID()
+                : `guest_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem(GUEST_SESSION_KEY, sessionId);
+    }
+
+    return sessionId;
+}
+
+function getCartHeaders(sessionId: string): Record<string, string> {
+    const token =
+        localStorage.getItem("token") || localStorage.getItem("user_token");
+    const headers: Record<string, string> = {
+        "X-Session-Id": sessionId,
+    };
+
+    if (token) {
+        headers.Authorization = `Bearer ${token}`;
+    }
+
+    return headers;
+}
 
 /* ================= HELPERS ================= */
 
@@ -139,32 +173,17 @@ function imageUrl(path?: string | null): string {
     return `${STORAGE_URL}/${path.replace(/^\/+/, "")}`;
 }
 
-function buildCartKey(
-    productId: number,
-    variantId: number,
-    message: string
-): string {
-    return `${productId}-${variantId}-${message.trim().toLowerCase()}`;
+function readCartItems(data: CartResponse): BackendCartItem[] {
+    const items = data.cart?.items ?? data.items ?? [];
+    return Array.isArray(items) ? items : [];
 }
 
-function readCart(): CartItem[] {
-    if (typeof window === "undefined") return [];
-
-    try {
-        const raw = localStorage.getItem(CART_STORAGE_KEY);
-        const parsed = raw ? JSON.parse(raw) : [];
-
-        return Array.isArray(parsed) ? parsed : [];
-    } catch {
-        return [];
-    }
-}
-
-function writeCart(items: CartItem[]) {
-    if (typeof window === "undefined") return;
-
-    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
-    window.dispatchEvent(new Event("cart-updated"));
+function dispatchCartUpdated(count?: number) {
+    window.dispatchEvent(
+        new CustomEvent("cart-updated", {
+            detail: { count, source: "product-details" },
+        })
+    );
 }
 
 /* ================= IMAGES ================= */
@@ -308,7 +327,9 @@ function ProductDetailsContent({
             product?.purchaseItems[0] || null
         );
 
-    const [cartItems, setCartItems] = useState<CartItem[]>([]);
+    const [cartItems, setCartItems] = useState<BackendCartItem[]>([]);
+    const [cartLoading, setCartLoading] = useState(true);
+    const [updatingCart, setUpdatingCart] = useState(false);
     const [cakeMessage, setCakeMessage] = useState("");
     const [pincode, setPincode] = useState("");
 
@@ -321,19 +342,46 @@ function ProductDetailsContent({
     const [liked, setLiked] = useState(false);
     const [adding, setAdding] = useState(false);
 
-    /* ================= SYNC CART ================= */
+    /* ================= LOAD BACKEND CART ================= */
 
     useEffect(() => {
-        const sync = () => setCartItems(readCart());
+        let isMounted = true;
 
-        sync();
+        const loadCart = async () => {
+            try {
+                const sessionId = getGuestSessionId();
+                const response = await axiosInstance.get<CartResponse>(
+                    ProjectApiList.cartGet,
+                    { headers: getCartHeaders(sessionId) }
+                );
 
-        window.addEventListener("cart-updated", sync);
-        window.addEventListener("storage", sync);
+                if (isMounted) {
+                    setCartItems(readCartItems(response.data));
+                }
+            } catch (error) {
+                console.error("Product details cart fetch error:", error);
+                if (isMounted) {
+                    toast.error("Could not load your cart.");
+                }
+            } finally {
+                if (isMounted) {
+                    setCartLoading(false);
+                }
+            }
+        };
+
+        const handleCartUpdated = (event: Event) => {
+            const customEvent = event as CustomEvent<{ source?: string }>;
+            if (customEvent.detail?.source === "product-details") return;
+            void loadCart();
+        };
+
+        void loadCart();
+        window.addEventListener("cart-updated", handleCartUpdated);
 
         return () => {
-            window.removeEventListener("cart-updated", sync);
-            window.removeEventListener("storage", sync);
+            isMounted = false;
+            window.removeEventListener("cart-updated", handleCartUpdated);
         };
     }, []);
 
@@ -372,25 +420,22 @@ function ProductDetailsContent({
 
     /* ================= CURRENT CART KEY ================= */
 
-    const currentCartKey = useMemo(() => {
-        if (!product || !selectedPurchase) return "";
+    const currentCartItem = useMemo(() => {
+        if (!product || !selectedPurchase) return null;
 
-        return buildCartKey(
-            product.id,
-            selectedPurchase.id,
-            cakeMessage
+        const normalizedMessage = cakeMessage.trim().toLowerCase();
+        return (
+            cartItems.find(
+                (item) =>
+                    Number(item.product_id) === product.id &&
+                    Number(item.purchase_item_id) === selectedPurchase.id &&
+                    (item.cake_message || "").trim().toLowerCase() ===
+                        normalizedMessage
+            ) ?? null
         );
-    }, [product, selectedPurchase, cakeMessage]);
+    }, [cartItems, cakeMessage, product, selectedPurchase]);
 
-    /* ================= CART QUANTITY ================= */
-
-    const cartQty = useMemo(() => {
-        const found = cartItems.find(
-            (item) => item.cartKey === currentCartKey
-        );
-
-        return found ? found.quantity : 0;
-    }, [cartItems, currentCartKey]);
+    const cartQty = currentCartItem?.quantity ?? 0;
 
     /* ================= DELIVERY CHECK ================= */
 
@@ -415,51 +460,54 @@ function ProductDetailsContent({
 
     /* ================= CART QUANTITY ================= */
 
-    function handleChangeCartQty(delta: number) {
-        if (!currentCartKey) return;
+    async function handleChangeCartQty(delta: number) {
+        if (!currentCartItem || updatingCart) return;
 
         setActionError("");
+        const nextQuantity = currentCartItem.quantity + delta;
 
-        const cart = readCart();
-
-        const index = cart.findIndex(
-            (item) => item.cartKey === currentCartKey
-        );
-
-        if (index < 0) return;
-
-        const nextQty = cart[index].quantity + delta;
-
-        if (nextQty > maxQuantity) {
-            setActionError(
-                `Maximum ${maxQuantity} item(s) allowed.`
-            );
+        if (nextQuantity > maxQuantity) {
+            const errorMessage = `Maximum ${maxQuantity} item(s) allowed.`;
+            setActionError(errorMessage);
+            toast.error(errorMessage);
             return;
         }
 
-        const updated =
-            nextQty <= 0
-                ? cart.filter((_, i) => i !== index)
-                : cart.map((item, i) =>
-                      i === index
-                          ? {
-                                ...item,
-                                quantity: nextQty,
-                                price: sellingPrice,
-                                oldPrice:
-                                    mrp > sellingPrice ? mrp : 0,
-                            }
-                          : item
-                  );
+        setUpdatingCart(true);
 
-        writeCart(updated);
-        setCartItems(updated);
+        try {
+            const sessionId = getGuestSessionId();
+            const requestConfig = {
+                headers: getCartHeaders(sessionId),
+            };
+            const response =
+                nextQuantity <= 0
+                    ? await axiosInstance.delete<CartResponse>(
+                          ProjectApiList.cartRemoveItem(currentCartItem.id),
+                          requestConfig
+                      )
+                    : await axiosInstance.put<CartResponse>(
+                          ProjectApiList.cartUpdateItem(currentCartItem.id),
+                          { quantity: nextQuantity },
+                          requestConfig
+                      );
+
+            setCartItems(readCartItems(response.data));
+            dispatchCartUpdated(response.data.total_items);
+        } catch (error) {
+            console.error("Product details cart update error:", error);
+            const errorMessage = "Could not update cart quantity.";
+            setActionError(errorMessage);
+            toast.error(errorMessage);
+        } finally {
+            setUpdatingCart(false);
+        }
     }
 
     /* ================= ADD TO CART / BUY NOW ================= */
 
     async function addToCart(buyNow = false) {
-        if (!product || !selectedPurchase || adding) return;
+        if (!product || !selectedPurchase || adding || cartLoading) return;
 
         setActionError("");
 
@@ -473,21 +521,8 @@ function ProductDetailsContent({
             return;
         }
 
-        const cart = readCart();
         const message = cakeMessage.trim();
-
-        const cartKey = buildCartKey(
-            product.id,
-            selectedPurchase.id,
-            message
-        );
-
-        const index = cart.findIndex(
-            (item) => item.cartKey === cartKey
-        );
-
-        const currentQuantity =
-            index >= 0 ? cart[index].quantity : 0;
+        const currentQuantity = currentCartItem?.quantity ?? 0;
 
         if (currentQuantity + 1 > maxQuantity) {
             setActionError(
@@ -499,50 +534,31 @@ function ProductDetailsContent({
         setAdding(true);
 
         try {
-            const cartItem: CartItem = {
-                id: product.id,
-                cartKey,
-                name: product.name,
-                image: selectedImage || product.images[0] || PLACEHOLDER,
-                price: sellingPrice,
-                oldPrice: mrp > sellingPrice ? mrp : 0,
-                purchaseItemId: selectedPurchase.id,
-                selectedAttributes: selectedPurchase.selected_attributes,
-                cakeMessage: message,
-                quantity: 1,
-            };
-
-            const updatedCart =
-                index >= 0
-                    ? cart.map((item, i) =>
-                          i === index
-                              ? {
-                                    ...item,
-                                    quantity: item.quantity + 1,
-                                    price: sellingPrice,
-                                    oldPrice:
-                                        mrp > sellingPrice ? mrp : 0,
-                                    image: cartItem.image,
-                                }
-                              : item
-                      )
-                    : [...cart, cartItem];
-
-            writeCart(updatedCart);
-            setCartItems(updatedCart);
-
-            await new Promise((resolve) =>
-                setTimeout(resolve, 250)
+            const sessionId = getGuestSessionId();
+            const response = await axiosInstance.post<CartResponse>(
+                ProjectApiList.cartAdd,
+                {
+                    product_id: product.id,
+                    purchase_item_id: selectedPurchase.id,
+                    quantity: 1,
+                    cake_message: message,
+                    session_id: sessionId,
+                },
+                {
+                    headers: getCartHeaders(sessionId),
+                }
             );
+            setCartItems(readCartItems(response.data));
+            dispatchCartUpdated(response.data.total_items);
 
             if (buyNow) {
                 router.push("/cart");
             }
         } catch (err) {
             console.error("Cart error:", err);
-            setActionError(
-                "Could not add item to cart. Please try again."
-            );
+            const errorMessage = "Could not add item to cart. Please try again.";
+            setActionError(errorMessage);
+            toast.error(errorMessage);
         } finally {
             setAdding(false);
         }
@@ -914,8 +930,9 @@ function ProductDetailsContent({
                     <button
                         type="button"
                         onClick={() => handleChangeCartQty(-1)}
+                        disabled={updatingCart}
                         aria-label="Decrease cart quantity"
-                        className="flex h-9 w-9 items-center justify-center rounded-full text-gray-500 transition hover:bg-gray-100 hover:text-gray-900"
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                         <Minus size={18} strokeWidth={1.75} />
                     </button>
@@ -927,7 +944,7 @@ function ProductDetailsContent({
                     <button
                         type="button"
                         onClick={() => handleChangeCartQty(1)}
-                        disabled={cartQty >= maxQuantity}
+                        disabled={updatingCart || cartQty >= maxQuantity}
                         aria-label="Increase cart quantity"
                         className="flex h-9 w-9 items-center justify-center rounded-full text-gray-700 transition hover:bg-gray-100 hover:text-gray-900 disabled:opacity-40"
                     >
@@ -941,6 +958,8 @@ function ProductDetailsContent({
                     onClick={() => addToCart(false)}
                     disabled={
                         adding ||
+                        cartLoading ||
+                        updatingCart ||
                         !selectedPurchase ||
                         sellingPrice <= 0 ||
                         outOfStock
@@ -967,6 +986,8 @@ function ProductDetailsContent({
                 onClick={() => addToCart(true)}
                 disabled={
                     adding ||
+                    cartLoading ||
+                    updatingCart ||
                     !selectedPurchase ||
                     sellingPrice <= 0 ||
                     outOfStock

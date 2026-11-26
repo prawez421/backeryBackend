@@ -20,6 +20,7 @@ import ProductCard from "./ProductCard";
 
 export type Product = {
     id: number;
+    purchaseItemId?: number;
     branchCode: string;
 
     categoryId: number | null;

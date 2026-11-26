@@ -1,18 +1,90 @@
 "use client";
 
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
+import { toast } from "sonner";
 import {
   ArrowRight,
   CakeSlice,
+  RefreshCw,
   ShoppingBag,
 } from "lucide-react";
+
+import axiosInstance from "@/app/api/axiosInstance";
+import ProjectApiList from "@/app/api/ProjectApiList";
+
+const GUEST_SESSION_KEY = "alibros-guest-session-id";
+
+function getCartHeaders() {
+  if (typeof window === "undefined") return {};
+
+  const token =
+    localStorage.getItem("token") || localStorage.getItem("user_token");
+  const sessionId = localStorage.getItem(GUEST_SESSION_KEY);
+
+  const headers: Record<string, string> = {};
+  if (sessionId) {
+    headers["X-Session-Id"] = sessionId;
+  }
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  return headers;
+}
+
+type EmptyCartProps = {
+  isEmpty?: boolean;
+  onCartSynced?: (count: number) => void;
+};
 
 /* =====================================================
    EMPTY CART
 ===================================================== */
 
-export default function EmptyCart() {
+export default function EmptyCart({
+  isEmpty = true,
+  onCartSynced,
+}: EmptyCartProps) {
+  const [checking, setChecking] = useState(false);
+
+  const syncWithBackend = useCallback(async () => {
+    setChecking(true);
+    try {
+      const response = await axiosInstance.get(ProjectApiList.cartGet, {
+        headers: getCartHeaders(),
+      });
+
+      const data = response?.data;
+      let count = 0;
+
+      if (typeof data?.total_items === "number") {
+        count = data.total_items;
+      } else {
+        const items = data?.cart?.items ?? data?.items ?? [];
+        if (Array.isArray(items)) {
+          count = items.reduce(
+            (sum: number, item: { quantity?: number }) =>
+              sum + (Number(item?.quantity) || 1),
+            0
+          );
+        }
+      }
+
+      onCartSynced?.(count);
+    } catch (error) {
+      console.error("EmptyCart backend sync error:", error);
+      toast.error("Could not refresh your cart. Please try again.");
+    } finally {
+      setChecking(false);
+    }
+  }, [onCartSynced]);
+
+  if (!isEmpty) {
+    return null;
+  }
+
   return (
     <motion.div
       initial={{
@@ -222,50 +294,85 @@ export default function EmptyCart() {
         </p>
 
         {/* =================================================
-            BUTTON
+            BUTTONS
         ================================================== */}
 
-        <Link
-          href="/menu"
-          className="
-            group
-            mt-7
-            inline-flex
-            h-[50px]
-            items-center
-            justify-center
-            gap-2.5
-            rounded-full
-            bg-[#9a1e2f]
-            px-7
-
-            text-[12px]
-            font-semibold
-            text-white
-
-            shadow-[0_10px_25px_rgba(154,30,47,0.18)]
-
-            transition-all
-            duration-300
-
-            hover:-translate-y-0.5
-            hover:bg-[#801827]
-            hover:shadow-[0_14px_30px_rgba(154,30,47,0.23)]
-          "
-        >
-          Browse Our Menu
-
-          <ArrowRight
-            size={15}
-            strokeWidth={1.8}
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+          <Link
+            href="/menu"
             className="
-              transition-transform
+              group
+              inline-flex
+              h-[50px]
+              items-center
+              justify-center
+              gap-2.5
+              rounded-full
+              bg-[#9a1e2f]
+              px-7
+
+              text-[12px]
+              font-semibold
+              text-white
+
+              shadow-[0_10px_25px_rgba(154,30,47,0.18)]
+
+              transition-all
               duration-300
 
-              group-hover:translate-x-1
+              hover:-translate-y-0.5
+              hover:bg-[#801827]
+              hover:shadow-[0_14px_30px_rgba(154,30,47,0.23)]
             "
-          />
-        </Link>
+          >
+            Browse Our Menu
+
+            <ArrowRight
+              size={15}
+              strokeWidth={1.8}
+              className="
+                transition-transform
+                duration-300
+
+                group-hover:translate-x-1
+              "
+            />
+          </Link>
+
+          <button
+            type="button"
+            disabled={checking}
+            onClick={syncWithBackend}
+            className="
+              inline-flex
+              h-[50px]
+              items-center
+              justify-center
+              gap-2
+              rounded-full
+              border
+              border-[#dfcbc5]
+              bg-white
+              px-5
+              text-[12px]
+              font-semibold
+              text-[#3c2b26]
+              transition-all
+              duration-300
+              hover:border-[#9a1e2f]
+              hover:text-[#9a1e2f]
+              disabled:cursor-not-allowed
+              disabled:opacity-50
+            "
+          >
+            <RefreshCw
+              size={14}
+              strokeWidth={1.8}
+              className={checking ? "animate-spin" : ""}
+            />
+            {checking ? "Checking..." : "Refresh Cart"}
+          </button>
+        </div>
 
         {/* =================================================
             SMALL TEXT
