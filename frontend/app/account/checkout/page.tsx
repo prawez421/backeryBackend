@@ -10,10 +10,10 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock,
-  CreditCard,
   LogIn,
   MapPin,
   PackageCheck,
+  QrCode,
   ShieldCheck,
   ShoppingBag,
   Smartphone,
@@ -41,37 +41,6 @@ type BackendItem = {
   product?: { name?: string; title?: string; price?: number | string };
 };
 
-type RazorpaySuccessResponse = {
-  razorpay_order_id: string;
-  razorpay_payment_id: string;
-  razorpay_signature: string;
-};
-
-type RazorpayOptions = {
-  key: string;
-  amount: number;
-  currency: string;
-  name: string;
-  description: string;
-  order_id: string;
-  prefill?: {
-    name?: string;
-    email?: string;
-    contact?: string;
-  };
-  theme?: {
-    color?: string;
-  };
-  handler: (response: RazorpaySuccessResponse) => void | Promise<void>;
-  modal?: {
-    ondismiss?: () => void;
-  };
-};
-
-type RazorpayInstance = {
-  open: () => void;
-};
-
 const DELIVERY_SLOTS = [
   "10:00 AM - 01:00 PM",
   "01:00 PM - 04:00 PM",
@@ -95,46 +64,11 @@ function getCartHeaders() {
   return headers;
 }
 
-function loadRazorpayScript(): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (typeof window === "undefined") {
-      resolve(false);
-      return;
-    }
-
-    const win = window as unknown as {
-      Razorpay?: new (options: RazorpayOptions) => RazorpayInstance;
-    };
-
-    if (win.Razorpay) {
-      resolve(true);
-      return;
-    }
-
-    const existing = document.querySelector(
-      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
-    );
-    if (existing) {
-      existing.addEventListener("load", () => resolve(true));
-      existing.addEventListener("error", () => resolve(false));
-      return;
-    }
-
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
-
 export default function CheckoutPage() {
   const router = useRouter();
 
   const todayStr = useMemo(() => {
-    const d = new Date();
-    return d.toISOString().split("T")[0];
+    return new Date().toISOString().split("T")[0];
   }, []);
 
   const [items, setItems] = useState<CheckoutCartItem[]>([]);
@@ -156,10 +90,9 @@ export default function CheckoutPage() {
   const [deliverySlot, setDeliverySlot] = useState(DELIVERY_SLOTS[0]);
   const [deliveryNote, setDeliveryNote] = useState("");
 
-  // Payment (Cash / COD removed -> UPI / Online only)
-  const [paymentMethod, setPaymentMethod] = useState<"upi" | "online">("upi");
+  // Sirf UPI / QR payment mode
+  const paymentMethod = "upi" as const;
 
-  // Auth check & prefill logged-in user details
   useEffect(() => {
     const syncAuth = () => {
       const token = getAuthToken();
@@ -180,7 +113,7 @@ export default function CheckoutPage() {
           if (u?.phone) setCustomerPhone((prev) => prev || u.phone);
         }
       } catch {
-        // ignore parse error
+        // ignore invalid JSON in localStorage
       }
     };
 
@@ -194,7 +127,6 @@ export default function CheckoutPage() {
     };
   }, []);
 
-  // Backend se Cart Items load karein
   const loadCart = useCallback(async () => {
     try {
       setLoadingCart(true);
@@ -243,116 +175,16 @@ export default function CheckoutPage() {
   const discount = 0;
   const grandTotal = Math.max(0, subtotal + deliveryCharge - discount);
 
-  const openRazorpayCheckout = async (paymentId: number) => {
-    const scriptLoaded = await loadRazorpayScript();
-    if (!scriptLoaded) {
-      toast.error("The payment gateway could not be loaded. Please try again.");
-      return;
-    }
-
-    const payRes = await axiosInstance.post(
-      ProjectApiList.paymentCreateOrder,
-      { payment_id: paymentId },
-      { headers: getCartHeaders() }
-    );
-
-    const {
-      key,
-      razorpay_order_id,
-      amount,
-      currency,
-      customer,
-    } = payRes.data || {};
-
-    if (!key || !razorpay_order_id) {
-      throw new Error("The payment session could not be created.");
-    }
-
-    const win = window as unknown as {
-      Razorpay: new (options: RazorpayOptions) => RazorpayInstance;
-    };
-
-    await new Promise<void>((resolve) => {
-      let settled = false;
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        resolve();
-      };
-
-      const rzp = new win.Razorpay({
-        key,
-        amount,
-        currency: currency || "INR",
-        name: "Alibros Bakery",
-        description: "Secure payment for your bakery order",
-        order_id: razorpay_order_id,
-        prefill: {
-          name: customer?.name || customerName.trim(),
-          email: customer?.email || customerEmail.trim(),
-          contact: customer?.phone || customerPhone.trim(),
-        },
-        theme: {
-          color: "#9a1e2f",
-        },
-        handler: async (response: RazorpaySuccessResponse) => {
-          try {
-            const verifyRes = await axiosInstance.post(
-              ProjectApiList.paymentVerify,
-              {
-                payment_id: paymentId,
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-              },
-              { headers: getCartHeaders() }
-            );
-
-            const orderNumber = verifyRes.data?.order?.order_number;
-            window.dispatchEvent(new Event("cart-updated"));
-            toast.success(
-              orderNumber
-                ? `Payment successful. Order #${orderNumber} is confirmed.`
-                : "Payment successful. Your order is confirmed."
-            );
-            router.push("/account/orders");
-          } catch (verifyErr) {
-            console.error("Payment verification error:", verifyErr);
-            const message = (
-              verifyErr as {
-                response?: { data?: { message?: string } };
-              }
-            )?.response?.data?.message;
-            toast.error(
-              message ||
-                "Payment was received, but the order could not be confirmed. Please contact support."
-            );
-          } finally {
-            finish();
-          }
-        },
-        modal: {
-          ondismiss: () => {
-            toast.error("Payment was cancelled. Your cart is unchanged.");
-            finish();
-          },
-        },
-      });
-
-      rzp.open();
-    });
-  };
-
-  const handlePlaceOrder = async (e: React.FormEvent) => {
+  const handleProceedToPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting || items.length === 0) return;
 
     const token = getAuthToken();
     if (!token || !isLoggedIn) {
       toast.error(
-        "Alert: Pehle login karein, uske baad hi order place hoga! (Cash option available nahi hai)"
+        "Alert: Pehle login karein, uske baad hi order place hoga! (Sirf UPI / QR payment available hai)"
       );
-      router.push("/auth/login?redirect=/checkout");
+      router.push("/auth/login?redirect=/account/checkout");
       return;
     }
 
@@ -404,14 +236,34 @@ export default function CheckoutPage() {
       );
 
       const paymentId = Number(res?.data?.checkout_payment_id);
+      const backendAmount = Number(res?.data?.amount ?? grandTotal);
+
       if (!Number.isInteger(paymentId) || paymentId <= 0) {
-        throw new Error("Checkout could not be prepared for payment.");
+        throw new Error("Payment session could not be initialized.");
       }
 
-      toast.info("Complete payment to place your order.");
-      await openRazorpayCheckout(paymentId);
+      sessionStorage.setItem(
+        "alibros-pending-payment",
+        JSON.stringify({
+          payment_id: paymentId,
+          amount: Number.isFinite(backendAmount) && backendAmount > 0 ? backendAmount : grandTotal,
+          customer_name: customerName.trim(),
+          customer_phone: customerPhone.trim(),
+        })
+      );
+
+      toast.info("UPI & QR payment page open ho raha hai...");
+      router.push(
+        `/account/payment?payment_id=${paymentId}&amount=${encodeURIComponent(
+          String(
+            Number.isFinite(backendAmount) && backendAmount > 0
+              ? backendAmount
+              : grandTotal
+          )
+        )}`
+      );
     } catch (error: unknown) {
-      console.error("Place order / payment error:", error);
+      console.error("Prepare UPI payment error:", error);
       const errData = (
         error as {
           response?: {
@@ -426,7 +278,7 @@ export default function CheckoutPage() {
 
       if (errData?.status === 401) {
         toast.error("Pehle login karein, uske baad hi order place hoga.");
-        router.push("/auth/login?redirect=/checkout");
+        router.push("/auth/login?redirect=/account/checkout");
         return;
       }
 
@@ -439,7 +291,7 @@ export default function CheckoutPage() {
           errData?.data?.message ||
           (error instanceof Error
             ? error.message
-            : "Your payment could not be processed.")
+            : "Payment page open nahi ho saka.")
       );
     } finally {
       setSubmitting(false);
@@ -496,18 +348,17 @@ export default function CheckoutPage() {
               />
               <div>
                 <p className="text-sm font-bold text-red-800">
-                  Alert: Pehle login karein, uske baad hi order hoga!
+                  Alert: Pehle login karein, uske baad hi order place hoga!
                 </p>
                 <p className="mt-0.5 text-xs text-red-700">
-                  Bina login ke order place nahi ho sakta. Saath hi Cash on
-                  Delivery (Cash) ka option bhi is checkout mein nahi rahega —
-                  sirf online/UPI payment hi hoga.
+                  Bina login ke order place nahi ho sakta. Is checkout mein
+                  sirf UPI / QR payment hi available hai.
                 </p>
               </div>
             </div>
 
             <Link
-              href="/auth/login?redirect=/checkout"
+              href="/auth/login?redirect=/account/checkout"
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#9a1e2f] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#801827]"
             >
               <LogIn size={14} />
@@ -517,10 +368,10 @@ export default function CheckoutPage() {
         )}
 
         <form
-          onSubmit={handlePlaceOrder}
+          onSubmit={handleProceedToPayment}
           className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px] xl:gap-8"
         >
-          {/* LEFT: ADDRESS + DELIVERY DATE + PAYMENT */}
+          {/* LEFT: ADDRESS + DELIVERY DATE + UPI/QR */}
           <div className="space-y-6">
             {/* 1. DELIVERY ADDRESS */}
             <div className="rounded-[24px] border border-[#eadbd5] bg-white p-5 shadow-[0_8px_30px_rgba(67,32,27,0.04)] sm:p-6">
@@ -717,38 +568,39 @@ export default function CheckoutPage() {
               </div>
             </div>
 
-            {/* 3. PAYMENT METHOD (CASH REMOVED) */}
+            {/* 3. PAYMENT METHOD (SIRF UPI / QR) */}
             <div className="rounded-[24px] border border-[#eadbd5] bg-white p-5 shadow-[0_8px_30px_rgba(67,32,27,0.04)] sm:p-6">
               <div className="mb-5 flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F5E9E5] text-[#9a1e2f]">
-                  <CreditCard size={18} />
+                  <Smartphone size={18} />
                 </div>
                 <div>
                   <h2 className="font-serif text-[20px] font-semibold text-[#30211d]">
-                    3. Payment Method
+                    3. Payment Method (UPI / QR)
                   </h2>
                   <p className="text-xs text-[#89736c]">
-                    Cash payment is not available; select UPI or Online payment
+                    Pay &amp; Place Order click karte hi UPI / QR payment page open hoga
                   </p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <PaymentOption
-                  active={paymentMethod === "upi"}
-                  onClick={() => setPaymentMethod("upi")}
-                  icon={<Smartphone size={18} />}
-                  title="UPI Payment"
-                  subtitle="GPay / PhonePe / Paytm / BHIM"
-                />
-
-                <PaymentOption
-                  active={paymentMethod === "online"}
-                  onClick={() => setPaymentMethod("online")}
-                  icon={<CreditCard size={18} />}
-                  title="Card / NetBanking"
-                  subtitle="Debit / Credit Card / Online"
-                />
+              <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#9a1e2f] bg-[#fcebed]/50 p-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#9a1e2f] text-white">
+                    <QrCode size={18} />
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-[#30211d]">
+                      UPI &amp; QR Code Payment
+                    </p>
+                    <p className="text-xs text-[#75625c]">
+                      GPay, PhonePe, Paytm, BHIM ya QR scan se payment karein
+                    </p>
+                  </div>
+                </div>
+                <span className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#9a1e2f] shadow-xs">
+                  Selected
+                </span>
               </div>
             </div>
           </div>
@@ -770,7 +622,6 @@ export default function CheckoutPage() {
             </div>
 
             <div className="px-5 py-5 sm:px-6">
-              {/* ITEMS LIST */}
               <div className="max-h-[240px] space-y-3 overflow-y-auto pr-1">
                 {items.map((item) => (
                   <div
@@ -792,7 +643,6 @@ export default function CheckoutPage() {
                 ))}
               </div>
 
-              {/* TOTALS */}
               <div className="mt-4 space-y-2 text-xs">
                 <div className="flex items-center justify-between text-[#75625c]">
                   <span className="flex items-center gap-1.5">
@@ -809,9 +659,7 @@ export default function CheckoutPage() {
                     <Truck size={14} className="text-[#9a1e2f]" />
                     Delivery
                   </span>
-                  <span className="font-semibold text-[#2f8a59]">
-                    Free
-                  </span>
+                  <span className="font-semibold text-[#2f8a59]">Free</span>
                 </div>
               </div>
 
@@ -837,55 +685,17 @@ export default function CheckoutPage() {
                 className="mt-6 flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#9a1e2f] px-5 text-[13px] font-semibold text-white shadow-[0_10px_25px_rgba(154,30,47,0.2)] transition hover:bg-[#801827] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <CheckCircle2 size={16} />
-                {submitting ? "Processing..." : "Pay & Place Order"}
+                {submitting ? "Opening Payment..." : "Pay & Place Order"}
               </button>
 
               <div className="mt-3 flex items-center justify-center gap-1.5 text-[10px] text-[#8d7a74]">
                 <ShieldCheck size={13} className="text-[#67806d]" />
-                <span>100% Fresh &amp; Safe Bakery Checkout</span>
+                <span>UPI &amp; QR Verification Required to Confirm Order</span>
               </div>
             </div>
           </aside>
         </form>
       </section>
     </main>
-  );
-}
-
-function PaymentOption({
-  active,
-  onClick,
-  icon,
-  title,
-  subtitle,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: React.ReactNode;
-  title: string;
-  subtitle: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex flex-col items-start rounded-2xl border p-4 text-left transition ${
-        active
-          ? "border-[#9a1e2f] bg-[#fcebed]/60 shadow-sm"
-          : "border-[#e4d2cd] bg-[#fffaf8] hover:border-[#cfaea5]"
-      }`}
-    >
-      <div
-        className={`mb-2.5 flex h-9 w-9 items-center justify-center rounded-full ${
-          active
-            ? "bg-[#9a1e2f] text-white"
-            : "bg-[#F5E9E5] text-[#9a1e2f]"
-        }`}
-      >
-        {icon}
-      </div>
-      <p className="text-xs font-bold text-[#30211d]">{title}</p>
-      <p className="mt-0.5 text-[10px] text-[#8a7771]">{subtitle}</p>
-    </button>
   );
 }

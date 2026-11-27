@@ -23,7 +23,7 @@ export const saveToken = (token: string) => {
 // Get Token
 export const getToken = () => {
   if (typeof window !== "undefined") {
-    return localStorage.getItem(TOKEN_KEY);
+    return localStorage.getItem(TOKEN_KEY) || localStorage.getItem("user_token");
   }
   return null;
 };
@@ -54,6 +54,7 @@ export const removeAuth = () => {
   if (typeof window !== "undefined") {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
+    localStorage.removeItem("user_token");
   }
 };
 

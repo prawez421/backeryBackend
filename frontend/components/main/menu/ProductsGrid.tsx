@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 
@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 
 import ProductCard from "./ProductCard";
+import axiosInstance from "@/app/api/axiosInstance";
+import ProjectApiList from "@/app/api/ProjectApiList";
 
 /* =====================================================
    PRODUCT TYPE
@@ -96,6 +98,38 @@ export default function ProductsGrid({
     selectedBranch,
 }: ProductsGridProps) {
     const searchParams = useSearchParams();
+    const [wishlistIds, setWishlistIds] = useState<Set<number>>(new Set());
+
+    useEffect(() => {
+        const token =
+            localStorage.getItem("token") || localStorage.getItem("user_token");
+        if (!token) return;
+
+        let active = true;
+        axiosInstance
+            .get(ProjectApiList.accountWishlist)
+            .then((response) => {
+                const items = response.data?.data;
+                if (active && Array.isArray(items)) {
+                    setWishlistIds(
+                        new Set(
+                            items
+                                .map((item: { product_id?: number | string }) =>
+                                    Number(item.product_id)
+                                )
+                                .filter((id: number) => Number.isFinite(id))
+                        )
+                    );
+                }
+            })
+            .catch((error: unknown) => {
+                console.error("Could not load wishlist state:", error);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, []);
 
     /* ===================================================
        URL FILTERS
@@ -453,6 +487,15 @@ export default function ProductsGrid({
                         >
                             <ProductCard
                                 product={product}
+                                isWishlisted={wishlistIds.has(product.id)}
+                                onWishlistChanged={(productId, liked) => {
+                                    setWishlistIds((current) => {
+                                        const next = new Set(current);
+                                        if (liked) next.add(productId);
+                                        else next.delete(productId);
+                                        return next;
+                                    });
+                                }}
                             />
                         </motion.div>
                     ))}

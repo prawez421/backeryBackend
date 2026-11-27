@@ -68,6 +68,15 @@ const ProjectApiList = {
 
 // orders 
   myOrders: "/orders/my",
+  inventoryOrders: "/orders/inventory",
+  accountProfile: "/account/profile",
+  accountAddresses: "/account/addresses",
+  accountWishlist: "/account/wishlist",
+  accountPayments: "/account/payments",
+  accountCoupons: "/account/coupons",
+  accountReviews: "/account/reviews",
+  accountNotifications: "/account/notifications",
+  accountSupport: "/account/support",
 
   // ===============================
   // CART APIs
@@ -88,6 +97,10 @@ const ProjectApiList = {
 checkoutPreparePayment: "/checkout/prepare-payment",
 paymentCreateOrder: "/payment/create-order",
 paymentVerify: "/payment/verify",
+
+
+paymentSettings: "/payment-settings",
+paymentConfirmUpi: "/payment/confirm-upi",
 
 };
 

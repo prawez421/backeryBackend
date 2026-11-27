@@ -340,7 +340,70 @@ function ProductDetailsContent({
 
     const [actionError, setActionError] = useState("");
     const [liked, setLiked] = useState(false);
+    const [wishlistBusy, setWishlistBusy] = useState(false);
     const [adding, setAdding] = useState(false);
+
+    useEffect(() => {
+        const token =
+            localStorage.getItem("token") || localStorage.getItem("user_token");
+        if (!token || !product) return;
+
+        let active = true;
+        axiosInstance
+            .get(ProjectApiList.accountWishlist)
+            .then((response) => {
+                const items = response.data?.data;
+                if (active && Array.isArray(items)) {
+                    setLiked(
+                        items.some(
+                            (item: { product_id?: number | string }) =>
+                                Number(item.product_id) === product.id
+                        )
+                    );
+                }
+            })
+            .catch((wishlistError: unknown) => {
+                console.error("Could not load wishlist state:", wishlistError);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [product]);
+
+    const handleWishlist = async () => {
+        if (!product || wishlistBusy) return;
+
+        const token =
+            localStorage.getItem("token") || localStorage.getItem("user_token");
+        if (!token) {
+            toast.error("Please log in to save wishlist items.");
+            router.push(`/auth/login?redirect=${encodeURIComponent(`/menu?id=${product.id}`)}`);
+            return;
+        }
+
+        setWishlistBusy(true);
+        try {
+            if (liked) {
+                await axiosInstance.delete(
+                    `${ProjectApiList.accountWishlist}/${product.id}`
+                );
+                setLiked(false);
+                toast.success("Removed from wishlist.");
+            } else {
+                await axiosInstance.post(ProjectApiList.accountWishlist, {
+                    product_id: product.id,
+                });
+                setLiked(true);
+                toast.success("Added to wishlist.");
+            }
+        } catch (wishlistError) {
+            console.error("Wishlist update failed:", wishlistError);
+            toast.error("Could not update your wishlist. Please try again.");
+        } finally {
+            setWishlistBusy(false);
+        }
+    };
 
     /* ================= LOAD BACKEND CART ================= */
 
@@ -660,7 +723,8 @@ function ProductDetailsContent({
                                 {/* WISHLIST */}
                                 <button
                                     type="button"
-                                    onClick={() => setLiked((prev) => !prev)}
+                                    onClick={handleWishlist}
+                                    disabled={wishlistBusy || !product}
                                     aria-label="Toggle wishlist"
                                     className="absolute right-4 top-4 z-10 rounded-full bg-white p-2.5 shadow-md"
                                 >

@@ -12,13 +12,15 @@ use App\Http\Controllers\BrandController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\AccountController;
 
 
 // public
 use App\Http\Controllers\MenuProductController;
 use App\Http\Controllers\CartController;
-use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\UpiCheckoutController;
+use App\Http\Controllers\UpiPaymentSettingController;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -83,6 +85,25 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // orders
     Route::get('/orders/my', [OrderController::class, 'myOrders']);
+    Route::get('/orders/inventory', [OrderController::class, 'inventoryOrders']);
+
+    // Customer account
+    Route::get('/account/profile', [AccountController::class, 'profile']);
+    Route::put('/account/profile', [AccountController::class, 'updateProfile']);
+    Route::get('/account/addresses', [AccountController::class, 'addresses']);
+    Route::post('/account/addresses', [AccountController::class, 'storeAddress']);
+    Route::put('/account/addresses/{addressId}', [AccountController::class, 'updateAddress']);
+    Route::delete('/account/addresses/{addressId}', [AccountController::class, 'deleteAddress']);
+    Route::get('/account/wishlist', [AccountController::class, 'wishlist']);
+    Route::post('/account/wishlist', [AccountController::class, 'addWishlistItem']);
+    Route::delete('/account/wishlist/{productId}', [AccountController::class, 'deleteWishlistItem']);
+    Route::get('/account/payments', [AccountController::class, 'payments']);
+    Route::get('/account/coupons', [AccountController::class, 'coupons']);
+    Route::get('/account/reviews', [AccountController::class, 'reviews']);
+    Route::post('/account/reviews', [AccountController::class, 'storeReview']);
+    Route::get('/account/notifications', [AccountController::class, 'notifications']);
+    Route::get('/account/support', [AccountController::class, 'supportTickets']);
+    Route::post('/account/support', [AccountController::class, 'storeSupportTicket']);
 
     // Logout
     Route::post('/logout', [AuthController::class, 'logout']);
@@ -108,7 +129,11 @@ Route::prefix('cart')->group(function () {
 
 Route::middleware('auth:sanctum')->group(function () {
     // ... baaki protected routes
-    Route::post('/checkout/prepare-payment', [CheckoutController::class, 'preparePayment']);
+    Route::post('/checkout/prepare-payment', [UpiCheckoutController::class, 'preparePayment']);
+    Route::post('/payment/confirm-upi', [UpiCheckoutController::class, 'confirmUpiAndPlaceOrder']);
     Route::post('/payment/create-order', [PaymentController::class, 'createOrder']);
     Route::post('/payment/verify', [PaymentController::class, 'verifyPayment']);
 });
+
+Route::get('/payment-settings', [UpiPaymentSettingController::class, 'show']);
+Route::middleware('auth:sanctum')->post('/payment-settings', [UpiPaymentSettingController::class, 'update']);

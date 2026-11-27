@@ -164,7 +164,7 @@ export default function CartSummary({
         return;
       }
 
-      router.push("/checkout");
+      router.push("/account/checkout");
     } finally {
       setCheckingOut(false);
     }

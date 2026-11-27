@@ -21,6 +21,7 @@ import {
   ChevronDown,
   Ruler,
   Settings2,
+  QrCode,
 } from "lucide-react";
 
 import { toast } from "sonner";
@@ -91,6 +92,11 @@ const menuItems: MenuItem[] = [
     label: "Settings",
     href: "/inventory/settings",
     icon: Settings,
+  },
+  {
+    label: "Payment Settings",
+    href: "/inventory/payment-settings",
+    icon: QrCode,
   },
 ];
 

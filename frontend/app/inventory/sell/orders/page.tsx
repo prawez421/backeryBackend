@@ -11,6 +11,7 @@ import {
   Clock,
   CreditCard,
   MapPin,
+  MessageSquareText,
   Package,
   RefreshCw,
   ShoppingBag,
@@ -22,11 +23,22 @@ import ProjectApiList from "@/app/api/ProjectApiList";
 
 type OrderItemType = {
   id: number | string;
-  product_id: number | string;
+  product_id?: number | string | null;
   product_name: string;
+  cake_message?: string | null;
   quantity: number;
   price: number | string;
   total: number | string;
+};
+
+type OrderBranch = {
+  branch_code: string;
+  branch_name: string;
+};
+
+type BranchSummary = OrderBranch & {
+  total_orders: number;
+  cancelled_orders: number;
 };
 
 type OrderType = {
@@ -44,44 +56,27 @@ type OrderType = {
   delivery_note?: string | null;
   payment_method: string;
   payment_status: "pending" | "paid" | "failed" | string;
+  utr_number?: string | null;
   subtotal: number | string;
   delivery_charge: number | string;
   discount: number | string;
   grand_total: number | string;
-  status: "pending" | "confirmed" | "preparing" | "delivered" | "cancelled" | string;
+  status:
+    | "pending"
+    | "confirmed"
+    | "baking"
+    | "out_for_delivery"
+    | "delivered"
+    | "cancelled"
+    | string;
   created_at: string;
   items?: OrderItemType[];
+  branches?: OrderBranch[];
 };
 
-type RazorpaySuccessResponse = {
-  razorpay_order_id: string;
-  razorpay_payment_id: string;
-  razorpay_signature: string;
-};
-
-type RazorpayOptions = {
-  key: string;
-  amount: number;
-  currency: string;
-  name: string;
-  description: string;
-  order_id: string;
-  prefill?: {
-    name?: string;
-    email?: string;
-    contact?: string;
-  };
-  theme?: {
-    color?: string;
-  };
-  handler: (response: RazorpaySuccessResponse) => void | Promise<void>;
-  modal?: {
-    ondismiss?: () => void;
-  };
-};
-
-type RazorpayInstance = {
-  open: () => void;
+type OrderStatistics = {
+  total_orders: number;
+  cancelled_orders: number;
 };
 
 function getAuthToken(): string | null {
@@ -94,175 +89,109 @@ function getAuthHeaders() {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-function loadRazorpayScript(): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (typeof window === "undefined") {
-      resolve(false);
-      return;
-    }
-    const win = window as unknown as {
-      Razorpay?: new (options: RazorpayOptions) => RazorpayInstance;
-    };
-    if (win.Razorpay) {
-      resolve(true);
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
-
 export default function MyOrdersPage() {
   const router = useRouter();
 
   const [orders, setOrders] = useState<OrderType[]>([]);
+  const [statistics, setStatistics] = useState<OrderStatistics>({
+    total_orders: 0,
+    cancelled_orders: 0,
+  });
+  const [branchSummary, setBranchSummary] = useState<BranchSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [payingOrderId, setPayingOrderId] = useState<number | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>("all");
 
-  const fetchOrders = useCallback(async () => {
+  const requestOrders = useCallback(async () => {
     const token = getAuthToken();
     if (!token) {
       toast.error("Orders dekhne ke liye pehle login karein.");
-      router.replace("/auth/login?redirect=/account/orders");
-      return;
+      router.replace("/auth/login?redirect=/inventory/sell/orders");
+      return null;
     }
 
-    try {
-      setLoading(true);
-      const res = await axiosInstance.get(ProjectApiList.myOrders, {
-        headers: getAuthHeaders(),
-      });
-
-      const list: OrderType[] = res?.data?.orders ?? res?.data?.data ?? [];
-      setOrders(Array.isArray(list) ? list : []);
-    } catch (error: unknown) {
-      console.error("Fetch orders error:", error);
-      const status = (error as { response?: { status?: number } })?.response
-        ?.status;
-      if (status === 401) {
-        router.replace("/auth/login?redirect=/account/orders");
-        return;
-      }
-      toast.error("Orders load nahi ho sake.");
-    } finally {
-      setLoading(false);
-    }
+    return axiosInstance.get(ProjectApiList.inventoryOrders, {
+      headers: getAuthHeaders(),
+    });
   }, [router]);
 
   useEffect(() => {
-    fetchOrders();
-  }, [fetchOrders]);
+    let active = true;
 
-  const handleRetryPayment = async (order: OrderType) => {
-    if (payingOrderId) return;
-
-    try {
-      setPayingOrderId(order.id);
-
-      const loaded = await loadRazorpayScript();
-      if (!loaded) {
-        toast.error("Payment gateway load nahi ho saka.");
-        return;
-      }
-
-      const payRes = await axiosInstance.post(
-        ProjectApiList.paymentCreateOrder,
-        { order_id: order.id },
-        { headers: getAuthHeaders() }
-      );
-
-      const {
-        key,
-        payment_id,
-        razorpay_order_id,
-        amount,
-        currency,
-        order_number,
-        customer,
-      } = payRes.data || {};
-
-      if (!key || !razorpay_order_id || !payment_id) {
-        toast.error("The payment order could not be created.");
-        return;
-      }
-
-      const win = window as unknown as {
-        Razorpay: new (options: RazorpayOptions) => RazorpayInstance;
-      };
-
-      await new Promise<void>((resolve) => {
-        let settled = false;
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          resolve();
-        };
-
-        const rzp = new win.Razorpay({
-          key,
-          amount,
-          currency: currency || "INR",
-          name: "Alibros Bakery",
-          description: `Order #${order_number || order.order_number}`,
-          order_id: razorpay_order_id,
-          prefill: {
-            name: customer?.name || order.customer_name,
-            email: customer?.email || order.customer_email || "",
-            contact: customer?.phone || order.customer_phone,
-          },
-          theme: { color: "#9a1e2f" },
-          handler: async (response: RazorpaySuccessResponse) => {
-            try {
-              await axiosInstance.post(
-                ProjectApiList.paymentVerify,
-                {
-                  payment_id,
-                  ...response,
-                },
-                { headers: getAuthHeaders() }
-              );
-              toast.success("Payment successful. The order is confirmed.");
-              fetchOrders();
-            } catch (verifyError: unknown) {
-              const message = (
-                verifyError as {
-                  response?: { data?: { message?: string } };
-                }
-              )?.response?.data?.message;
-              toast.error(message || "Payment verification failed.");
-            } finally {
-              finish();
-            }
-          },
-          modal: {
-            ondismiss: () => {
-              toast.error("Payment was cancelled.");
-              finish();
-            },
-          },
+    requestOrders()
+      .then((response) => {
+        if (!active || !response) return;
+        const list: OrderType[] =
+          response.data?.orders ?? response.data?.data?.orders ?? response.data?.data ?? [];
+        setOrders(Array.isArray(list) ? list : []);
+        setStatistics({
+          total_orders: Number(response.data?.statistics?.total_orders ?? list.length),
+          cancelled_orders: Number(response.data?.statistics?.cancelled_orders ?? 0),
         });
-
-        rzp.open();
+        setBranchSummary(
+          Array.isArray(response.data?.branches) ? response.data.branches : []
+        );
+      })
+      .catch((error: unknown) => {
+        console.error("Fetch orders error:", error);
+        const status = (error as { response?: { status?: number } })?.response
+          ?.status;
+        if (status === 401) {
+          router.replace("/auth/login?redirect=/inventory/sell/orders");
+          return;
+        }
+        if (status === 403) {
+          toast.error("Inventory orders sirf admin ya assigned branch manager dekh sakte hain.");
+          return;
+        }
+        toast.error("Orders load nahi ho sake.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
-    } catch (error: unknown) {
-      const msg = (
-        error as { response?: { data?: { message?: string } } }
-      )?.response?.data?.message;
-      toast.error(msg || "Payment start nahi ho saka.");
-    } finally {
-      setPayingOrderId(null);
-    }
+
+    return () => {
+      active = false;
+    };
+  }, [requestOrders, router]);
+
+  const refreshOrders = () => {
+    setLoading(true);
+    requestOrders()
+      .then((response) => {
+        if (!response) return;
+        const list: OrderType[] =
+          response.data?.orders ?? response.data?.data?.orders ?? response.data?.data ?? [];
+        setOrders(Array.isArray(list) ? list : []);
+        setStatistics({
+          total_orders: Number(response.data?.statistics?.total_orders ?? list.length),
+          cancelled_orders: Number(response.data?.statistics?.cancelled_orders ?? 0),
+        });
+        setBranchSummary(
+          Array.isArray(response.data?.branches) ? response.data.branches : []
+        );
+      })
+      .catch((error: unknown) => {
+        console.error("Fetch orders error:", error);
+        const status = (error as { response?: { status?: number } })?.response
+          ?.status;
+        if (status === 401) {
+          router.replace("/auth/login?redirect=/inventory/sell/orders");
+          return;
+        }
+        if (status === 403) {
+          toast.error("Inventory orders sirf admin ya assigned branch manager dekh sakte hain.");
+          return;
+        }
+        toast.error("Orders load nahi ho sake.");
+      })
+      .finally(() => setLoading(false));
   };
 
   const filteredOrders = orders.filter((o) => {
     if (filterStatus === "all") return true;
     if (filterStatus === "paid") return o.payment_status === "paid";
     if (filterStatus === "pending_pay") return o.payment_status !== "paid";
+    if (filterStatus === "cancelled") return o.status === "cancelled";
     return o.status === filterStatus;
   });
 
@@ -285,17 +214,17 @@ export default function MyOrdersPage() {
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-[#eadbd5] pb-5">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[2px] text-[#9a1e2f]">
-              Your Account
+              Inventory Overview
             </p>
             <h1 className="mt-1 font-serif text-[32px] font-semibold leading-none text-[#2f211d] sm:text-[40px]">
-              My Orders
+              Customer Orders
             </h1>
           </div>
 
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={fetchOrders}
+              onClick={refreshOrders}
               className="inline-flex items-center gap-1.5 rounded-full border border-[#dfcbc5] bg-white px-4 py-2.5 text-xs font-semibold text-[#3c2b26] transition hover:border-[#9a1e2f] hover:text-[#9a1e2f]"
             >
               <RefreshCw size={13} />
@@ -303,19 +232,67 @@ export default function MyOrdersPage() {
             </button>
 
             <Link
-              href="/menu"
+              href="/inventory"
               className="inline-flex items-center gap-2 rounded-full bg-[#9a1e2f] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#801827]"
             >
               <ArrowLeft size={14} />
-              Order More
+              Inventory Home
             </Link>
           </div>
         </div>
 
+        <div className="mb-6 grid gap-4 sm:grid-cols-2">
+          <div className="rounded-2xl border border-[#eadbd5] bg-white p-5 shadow-sm">
+            <p className="text-xs font-bold uppercase tracking-wide text-[#89736c]">
+              Total Orders
+            </p>
+            <p className="mt-2 text-3xl font-bold text-[#30211d]">
+              {statistics.total_orders}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-red-100 bg-white p-5 shadow-sm">
+            <p className="text-xs font-bold uppercase tracking-wide text-red-600">
+              Cancelled Orders
+            </p>
+            <p className="mt-2 text-3xl font-bold text-red-700">
+              {statistics.cancelled_orders}
+            </p>
+          </div>
+        </div>
+
+        <section className="mb-6 rounded-2xl border border-[#eadbd5] bg-white p-5 shadow-sm sm:p-6">
+          <h2 className="mb-4 text-sm font-bold uppercase tracking-wide text-[#6e5953]">
+            Branch-wise Orders
+          </h2>
+          {branchSummary.length === 0 ? (
+            <p className="text-sm text-[#89736c]">Branch-wise order data available nahi hai.</p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {branchSummary.map((branch) => (
+                <div
+                  key={branch.branch_code}
+                  className="rounded-xl border border-[#f0e3df] bg-[#fffaf8] p-4"
+                >
+                  <p className="font-semibold text-[#30211d]">{branch.branch_name}</p>
+                  <p className="mt-1 text-xs text-[#89736c]">
+                    Branch code: {branch.branch_code}
+                  </p>
+                  <div className="mt-3 flex justify-between gap-3 text-sm">
+                    <span className="text-[#5d4741]">Orders: {branch.total_orders}</span>
+                    <span className="font-semibold text-red-700">
+                      Cancelled: {branch.cancelled_orders}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* FILTER TABS */}
         <div className="mb-6 flex flex-wrap gap-2">
           {[
-            { id: "all", label: `All (${orders.length})` },
+            { id: "all", label: `All (${statistics.total_orders})` },
             {
               id: "paid",
               label: `Paid (${orders.filter((o) => o.payment_status === "paid").length})`,
@@ -327,6 +304,10 @@ export default function MyOrdersPage() {
             {
               id: "delivered",
               label: `Delivered (${orders.filter((o) => o.status === "delivered").length})`,
+            },
+            {
+              id: "cancelled",
+              label: `Cancelled (${statistics.cancelled_orders})`,
             },
           ].map((tab) => (
             <button
@@ -368,7 +349,6 @@ export default function MyOrdersPage() {
           /* ORDERS LIST */
           <div className="space-y-5">
             {filteredOrders.map((order) => {
-              const isPaid = order.payment_status === "paid";
               const formattedDate = new Date(order.created_at).toLocaleDateString(
                 "en-IN",
                 {
@@ -385,7 +365,7 @@ export default function MyOrdersPage() {
                 >
                   {/* ORDER TOP BAR */}
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f0e3df] bg-[#F5E9E5]/70 px-5 py-4 sm:px-6">
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                    <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
                       <div>
                         <p className="text-[10px] font-bold uppercase tracking-wider text-[#89736c]">
                           Order ID
@@ -406,7 +386,16 @@ export default function MyOrdersPage() {
 
                       <div>
                         <p className="text-[10px] font-bold uppercase tracking-wider text-[#89736c]">
-                          Total Amount
+                          Subtotal
+                        </p>
+                        <p className="text-xs font-semibold text-[#493630]">
+                          ₹{Number(order.subtotal ?? order.grand_total).toLocaleString("en-IN")}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#89736c]">
+                          Grand Total
                         </p>
                         <p className="font-serif text-base font-bold text-[#9a1e2f]">
                           ₹{Number(order.grand_total).toLocaleString("en-IN")}
@@ -434,7 +423,7 @@ export default function MyOrdersPage() {
                         {(order.items ?? []).map((item) => (
                           <div
                             key={item.id}
-                            className="flex items-center justify-between rounded-xl border border-[#f3eae7] bg-[#fffaf8] px-3.5 py-2.5 text-xs"
+                            className="flex items-start justify-between gap-3 rounded-xl border border-[#f3eae7] bg-[#fffaf8] px-3.5 py-2.5 text-xs"
                           >
                             <div>
                               <p className="font-semibold text-[#30211d]">
@@ -444,8 +433,13 @@ export default function MyOrdersPage() {
                                 ₹{Number(item.price).toLocaleString("en-IN")} ×{" "}
                                 {item.quantity}
                               </p>
+                              {item.cake_message && (
+                                <p className="mt-1 text-[11px] font-medium text-[#9a1e2f]">
+                                  Cake Message: &ldquo;{item.cake_message}&rdquo;
+                                </p>
+                              )}
                             </div>
-                            <p className="font-bold text-[#30211d]">
+                            <p className="shrink-0 font-bold text-[#30211d]">
                               ₹{Number(item.total).toLocaleString("en-IN")}
                             </p>
                           </div>
@@ -465,6 +459,11 @@ export default function MyOrdersPage() {
                             <p className="font-bold text-[#30211d]">
                               {order.customer_name} ({order.customer_phone})
                             </p>
+                            {order.customer_email && (
+                              <p className="text-[11px] text-[#8a7771]">
+                                {order.customer_email}
+                              </p>
+                            )}
                             <p className="mt-0.5 text-[#6e5953]">
                               {order.address_line}
                               {order.landmark ? `, ${order.landmark}` : ""},{" "}
@@ -491,32 +490,34 @@ export default function MyOrdersPage() {
                             size={15}
                             className="shrink-0 text-[#9a1e2f]"
                           />
-                          <span className="uppercase">
-                            Method: <strong>{order.payment_method}</strong>
+                          <span>
+                            Payment:{" "}
+                            <strong className="uppercase">
+                              {order.payment_method}
+                            </strong>
+                            {order.utr_number ? ` • UTR: ${order.utr_number}` : ""}
                           </span>
                         </div>
 
+                        {order.branches && order.branches.length > 0 && (
+                          <div className="text-[#5d4741]">
+                            <strong>Branch:</strong>{" "}
+                            {order.branches
+                              .map((branch) => `${branch.branch_name} (${branch.branch_code})`)
+                              .join(", ")}
+                          </div>
+                        )}
+
                         {order.delivery_note && (
-                          <p className="rounded-lg bg-[#F5E9E5]/70 px-3 py-2 text-[11px] text-[#5d4741]">
-                            Note: {order.delivery_note}
-                          </p>
+                          <div className="flex items-start gap-2 rounded-lg bg-[#F5E9E5]/70 px-3 py-2 text-[11px] text-[#5d4741]">
+                            <MessageSquareText
+                              size={14}
+                              className="mt-0.5 shrink-0 text-[#9a1e2f]"
+                            />
+                            <span>Note: {order.delivery_note}</span>
+                          </div>
                         )}
                       </div>
-
-                      {/* RETRY PAYMENT BUTTON IF UNPAID */}
-                      {!isPaid && order.status !== "cancelled" && (
-                        <button
-                          type="button"
-                          onClick={() => handleRetryPayment(order)}
-                          disabled={payingOrderId === order.id}
-                          className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-[#9a1e2f] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#801827] disabled:opacity-60"
-                        >
-                          <CreditCard size={14} />
-                          {payingOrderId === order.id
-                            ? "Opening Payment..."
-                            : `Pay Now (₹${Number(order.grand_total).toLocaleString("en-IN")})`}
-                        </button>
-                      )}
                     </div>
                   </div>
                 </article>
@@ -555,10 +556,16 @@ function PaymentBadge({ status }: { status: string }) {
 }
 
 function OrderStatusBadge({ status }: { status: string }) {
-  const label = status ? status.charAt(0).toUpperCase() + status.slice(1) : "Pending";
+  const formatted = status
+    ? status
+        .split("_")
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(" ")
+    : "Pending";
+
   return (
     <span className="inline-flex items-center rounded-full border border-[#dfcbc5] bg-white px-3 py-1 text-[11px] font-semibold text-[#3c2b26]">
-      Status: {label}
+      Status: {formatted}
     </span>
   );
 }

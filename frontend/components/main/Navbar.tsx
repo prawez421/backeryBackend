@@ -489,6 +489,13 @@ export default function Navbar() {
 
                           <div className="divide-y divide-[#f0ecea]">
                             <AccountMenuLink
+                              icon={<User size={17} />}
+                              label="My Account"
+                              href="/account"
+                              onClick={() => setAccountOpen(false)}
+                            />
+
+                            <AccountMenuLink
                               icon={<Package size={17} />}
                               label="My Orders"
                               href="/account/orders"
@@ -498,7 +505,7 @@ export default function Navbar() {
                             <AccountMenuLink
                               icon={<Heart size={17} />}
                               label="My Favourites"
-                              href="/account/favourites"
+                              href="/account/wishlist"
                               onClick={() => setAccountOpen(false)}
                             />
 
@@ -607,6 +614,12 @@ export default function Navbar() {
 
                             <div className="divide-y divide-[#f0ecea]">
                               <AccountMenuLink
+                                icon={<User size={16} />}
+                                label="My Account"
+                                href="/account"
+                                onClick={() => setMobileAccountOpen(false)}
+                              />
+                              <AccountMenuLink
                                 icon={<Package size={16} />}
                                 label="My Orders"
                                 href="/account/orders"
@@ -615,7 +628,7 @@ export default function Navbar() {
                               <AccountMenuLink
                                 icon={<Heart size={16} />}
                                 label="My Favourites"
-                                href="/account/favourites"
+                                href="/account/wishlist"
                                 onClick={() => setMobileAccountOpen(false)}
                               />
                               <AccountMenuLink

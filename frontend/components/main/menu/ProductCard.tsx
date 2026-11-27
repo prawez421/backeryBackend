@@ -24,6 +24,8 @@ import type { Product } from "./ProductsGrid";
 
 type ProductCardProps = {
   product: Product;
+  isWishlisted?: boolean;
+  onWishlistChanged?: (productId: number, liked: boolean) => void;
 };
 
 const GUEST_SESSION_KEY = "alibros-guest-session-id";
@@ -66,14 +68,51 @@ function getCartHeaders() {
 
 export default function ProductCard({
   product,
+  isWishlisted = false,
+  onWishlistChanged,
 }: ProductCardProps) {
   const router = useRouter();
 
-  const [liked, setLiked] = useState(false);
+  const liked = isWishlisted;
+  const [wishlistBusy, setWishlistBusy] = useState(false);
   const [adding, setAdding] = useState(false);
 
   const handleViewDetails = () => {
     router.push(`/menu?id=${product.id}`);
+  };
+
+  const handleWishlist = async () => {
+    if (wishlistBusy) return;
+
+    const token =
+      typeof window !== "undefined"
+        ? localStorage.getItem("token") || localStorage.getItem("user_token")
+        : null;
+    if (!token) {
+      toast.error("Please log in to save wishlist items.");
+      router.push(`/auth/login?redirect=${encodeURIComponent(`/menu?id=${product.id}`)}`);
+      return;
+    }
+
+    setWishlistBusy(true);
+    try {
+      if (liked) {
+        await axiosInstance.delete(`${ProjectApiList.accountWishlist}/${product.id}`);
+        onWishlistChanged?.(product.id, false);
+        toast.success("Removed from wishlist.");
+      } else {
+        await axiosInstance.post(ProjectApiList.accountWishlist, {
+          product_id: product.id,
+        });
+        onWishlistChanged?.(product.id, true);
+        toast.success("Added to wishlist.");
+      }
+    } catch (error) {
+      console.error("Wishlist update failed:", error);
+      toast.error("Could not update your wishlist. Please try again.");
+    } finally {
+      setWishlistBusy(false);
+    }
   };
 
   /* ===================================================
@@ -309,9 +348,8 @@ export default function ProductCard({
           whileTap={{
             scale: 0.88,
           }}
-          onClick={() =>
-            setLiked((prev) => !prev)
-          }
+          onClick={handleWishlist}
+          disabled={wishlistBusy}
           aria-label={
             liked
               ? `Remove ${product.name} from wishlist`

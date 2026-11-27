@@ -367,7 +367,7 @@ export default function CartPage() {
 
   const handleCheckout = () => {
     if (cartItems.length === 0) return;
-    router.push("/checkout");
+    router.push("/account/checkout");
   };
 
   /* ===================================================
