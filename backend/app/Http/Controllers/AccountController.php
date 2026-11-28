@@ -6,14 +6,22 @@ use App\Models\Order;
 use App\Models\Payment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AccountController extends Controller
 {
     public function profile(Request $request)
     {
+        $user = $request->user()->loadMissing('branch');
+        $data = $user->only(['id', 'name', 'email', 'phone', 'role', 'branch_code']);
+        $data['branch'] = $user->branch
+            ? $user->branch->only(['branch_name', 'branch_code', 'city', 'phone', 'email'])
+            : null;
+
         return response()->json([
-            'data' => $request->user()->only(['id', 'name', 'email', 'phone']),
+            'data' => $data,
         ]);
     }
 
@@ -31,6 +39,28 @@ class AccountController extends Controller
         return response()->json([
             'message' => 'Profile updated.',
             'data' => $user->fresh()->only(['id', 'name', 'email', 'phone']),
+        ]);
+    }
+
+    public function changePassword(Request $request)
+    {
+        $data = $request->validate([
+            'current_password' => 'required|string',
+            'password' => 'required|string|min:8|confirmed',
+        ]);
+
+        $user = $request->user();
+        if (!Hash::check($data['current_password'], $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['The current password is incorrect.'],
+            ]);
+        }
+
+        $user->password = $data['password'];
+        $user->save();
+
+        return response()->json([
+            'message' => 'Password changed successfully.',
         ]);
     }
 

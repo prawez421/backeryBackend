@@ -18,6 +18,14 @@ const ProjectApiList = {
   unitUpdate: (id: number | string) => `/units/${id}`,
   unitDelete: (id: number | string) => `/units/${id}`,
 
+  // Pincode APIs
+  pincodeList: "/pincodes",
+  pincodeCreate: "/pincodes",
+  pincodeDetails: (id: number | string) => `/pincodes/${id}`,
+  pincodeUpdate: (id: number | string) => `/pincodes/${id}`,
+  pincodeDelete: (id: number | string) => `/pincodes/${id}`,
+  pincodeCheck: (pincode: string) => `/pincodes/check/${pincode}`,
+
   // Categories APIs
   categoryList: "/categories",
   categoryCreate: "/categories",
@@ -70,6 +78,7 @@ const ProjectApiList = {
   myOrders: "/orders/my",
   inventoryOrders: "/orders/inventory",
   accountProfile: "/account/profile",
+  accountPassword: "/account/password",
   accountAddresses: "/account/addresses",
   accountWishlist: "/account/wishlist",
   accountPayments: "/account/payments",

@@ -26,7 +26,13 @@ class ProductController extends Controller
 
         // Products list
         $products = Product::where('branch_code', $branchCode)
-            ->with(['category', 'subCategory', 'brand', 'unit'])
+            ->with([
+                'category',
+                'subCategory',
+                'brand',
+                'unit',
+                'purchaseItems',
+            ])
             ->latest()
             ->paginate(
                 max(1, min((int) $request->get('per_page', 10), 1000))

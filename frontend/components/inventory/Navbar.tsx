@@ -2,8 +2,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { getUser } from "@/app/api/axiosInstance";
 
 import {
   Menu,
@@ -19,9 +20,42 @@ type NavbarProps = {
   onMenuClick: () => void;
 };
 
+type SessionUser = {
+  name?: string;
+  role?: string;
+};
+
 export default function Navbar({ onMenuClick }: NavbarProps) {
   const [search, setSearch] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
+  const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const syncUser = () => {
+      Promise.resolve().then(() => {
+        if (active) setSessionUser(getUser());
+      });
+    };
+
+    syncUser();
+    window.addEventListener("auth-updated", syncUser);
+    window.addEventListener("storage", syncUser);
+
+    return () => {
+      active = false;
+      window.removeEventListener("auth-updated", syncUser);
+      window.removeEventListener("storage", syncUser);
+    };
+  }, []);
+
+  const displayName = sessionUser?.name || "Inventory User";
+  const displayRole =
+    sessionUser?.role?.toLowerCase() === "manager"
+      ? "Inventory Manager"
+      : sessionUser?.role
+        ? sessionUser.role.charAt(0).toUpperCase() + sessionUser.role.slice(1)
+        : "Inventory";
 
   const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -57,11 +91,11 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
         {/* Page Title */}
         <div>
           <h1 className="text-lg font-semibold text-gray-800">
-            Bakery Admin
+            Inventory Panel
           </h1>
 
           <p className="hidden text-xs text-gray-400 sm:block">
-            Manage your bakery business
+            Inventory management panel
           </p>
         </div>
       </div>
@@ -109,16 +143,16 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
             className="flex items-center gap-2 rounded-lg px-2 py-1.5 transition hover:bg-orange-50 sm:gap-3"
           >
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-100 text-sm font-bold text-orange-700">
-              A
+              {displayName.charAt(0).toUpperCase()}
             </div>
 
             <div className="hidden text-left sm:block">
               <p className="text-sm font-semibold text-gray-800">
-                Admin
+                {displayName}
               </p>
 
               <p className="text-xs text-gray-400">
-                Administrator
+                {displayRole}
               </p>
             </div>
 
@@ -139,7 +173,7 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
               <div className="absolute right-0 top-14 z-50 w-52 rounded-xl border border-orange-100 bg-white p-2 shadow-lg">
 
                 <Link
-                  href="/admin/profile"
+                  href="/inventory/settings"
                   onClick={() => setProfileOpen(false)}
                   className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-gray-600 transition hover:bg-orange-50 hover:text-orange-600"
                 >
@@ -148,7 +182,7 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
                 </Link>
 
                 <Link
-                  href="/admin/settings"
+                  href="/inventory/settings"
                   onClick={() => setProfileOpen(false)}
                   className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-gray-600 transition hover:bg-orange-50 hover:text-orange-600"
                 >

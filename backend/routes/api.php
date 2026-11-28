@@ -13,6 +13,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\PincodeController;
 
 
 // public
@@ -46,6 +47,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('vendors', VendorController::class);
     // Units CRUD Routes
     Route::apiResource('units', UnitController::class);
+    // Pincode CRUD Routes
+    Route::apiResource('pincodes', PincodeController::class);
     // Category CRUD Routes
     Route::apiResource('categories', CategoryController::class);
     // Sub-Category CRUD Routes
@@ -90,6 +93,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Customer account
     Route::get('/account/profile', [AccountController::class, 'profile']);
     Route::put('/account/profile', [AccountController::class, 'updateProfile']);
+    Route::put('/account/password', [AccountController::class, 'changePassword']);
     Route::get('/account/addresses', [AccountController::class, 'addresses']);
     Route::post('/account/addresses', [AccountController::class, 'storeAddress']);
     Route::put('/account/addresses/{addressId}', [AccountController::class, 'updateAddress']);
@@ -110,6 +114,8 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 // ==================== PUBLIC API ====================
+
+Route::get('/pincodes/check/{pincode}', [PincodeController::class, 'checkAvailability']);
 
 // Public Website APIs
 Route::get('/menu/categories', [CategoryController::class, 'publicMenuCategories']);

@@ -332,6 +332,7 @@ function ProductDetailsContent({
     const [updatingCart, setUpdatingCart] = useState(false);
     const [cakeMessage, setCakeMessage] = useState("");
     const [pincode, setPincode] = useState("");
+    const [deliveryLoading, setDeliveryLoading] = useState(false);
 
     const [deliveryStatus, setDeliveryStatus] = useState<{
         type: "info" | "error";
@@ -502,7 +503,7 @@ function ProductDetailsContent({
 
     /* ================= DELIVERY CHECK ================= */
 
-    function handleCheckDelivery(
+    async function handleCheckDelivery(
         e: React.FormEvent<HTMLFormElement>
     ) {
         e.preventDefault();
@@ -515,10 +516,29 @@ function ProductDetailsContent({
             return;
         }
 
-        setDeliveryStatus({
-            type: "info",
-            text: `PIN ${pincode} entered. Connect delivery API to confirm availability.`,
-        });
+        try {
+            setDeliveryLoading(true);
+            const response = await axiosInstance.get(
+                ProjectApiList.pincodeCheck(pincode)
+            );
+            const available = response.data?.available === true;
+
+            setDeliveryStatus({
+                type: available ? "info" : "error",
+                text: response.data?.message ||
+                    (available
+                        ? "Delivery is available for this pincode."
+                        : "Sorry, delivery is not available for this pincode."),
+            });
+        } catch (error) {
+            console.error("Pincode delivery check failed:", error);
+            setDeliveryStatus({
+                type: "error",
+                text: "Unable to check delivery availability. Please try again.",
+            });
+        } finally {
+            setDeliveryLoading(false);
+        }
     }
 
     /* ================= CART QUANTITY ================= */
@@ -949,9 +969,10 @@ function ProductDetailsContent({
 
                 <button
                     type="submit"
-                    className="h-10 rounded-lg bg-gray-900 px-4 text-xs font-bold text-white hover:bg-gray-800"
+                    disabled={deliveryLoading}
+                    className="h-10 rounded-lg bg-gray-900 px-4 text-xs font-bold text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                    Check
+                    {deliveryLoading ? "Checking..." : "Check"}
                 </button>
             </div>
 
@@ -960,7 +981,7 @@ function ProductDetailsContent({
                     className={`mt-2.5 flex items-center gap-1.5 text-xs font-medium ${
                         deliveryStatus.type === "error"
                             ? "text-red-600"
-                            : "text-gray-700"
+                            : "text-emerald-700"
                     }`}
                 >
                     {deliveryStatus.type === "error" ? (
@@ -1073,7 +1094,7 @@ function ProductDetailsContent({
             <div className="mt-6 rounded-xl border border-pink-100 bg-pink-50/70 p-4">
                 <h2 className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
                     <Sparkles size={15} className="text-red-600" />
-                    In Our Chef's Words
+                    In Our Chef&apos;s Words
                 </h2>
 
                 <p className="mt-1.5 text-xs leading-relaxed text-gray-600">

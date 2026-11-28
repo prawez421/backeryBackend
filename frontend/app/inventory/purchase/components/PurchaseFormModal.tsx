@@ -45,6 +45,10 @@ export interface PurchaseProduct {
   product_name: string;
   category_id?: number;
   sku?: string;
+  unit?: {
+    unit_name?: string;
+    name?: string;
+  };
   attributes?: PurchaseAttribute[];
   category?: {
     id?: number;
@@ -236,6 +240,8 @@ export default function PurchaseFormModal(props: Props) {
     () => getProductAttributes(selectedProduct),
     [selectedProduct]
   );
+  const selectedUnit =
+    selectedProduct?.unit?.unit_name || selectedProduct?.unit?.name;
 
   // ==========================================
   // RESET WHEN MODAL OPENS
@@ -370,6 +376,7 @@ export default function PurchaseFormModal(props: Props) {
     // Validate attribute selection
     const missingAttribute = productAttributes.find(
       (attribute) =>
+        attribute.values.length > 0 &&
         !draft.selected_attributes?.[attribute.attribute_name]
     );
 
@@ -649,7 +656,6 @@ export default function PurchaseFormModal(props: Props) {
                     Product *
 
                     <select
-                      required
                       disabled={props.saving}
                       value={draft.product_id}
                       onChange={(e) => {
@@ -668,6 +674,7 @@ export default function PurchaseFormModal(props: Props) {
                       {props.products.map((product) => (
                         <option key={product.id} value={product.id}>
                           {product.product_name}
+                          {product.sku ? ` (${product.sku})` : ""}
                         </option>
                       ))}
                     </select>
@@ -741,7 +748,7 @@ export default function PurchaseFormModal(props: Props) {
                   {/* QUANTITY */}
 
                   <label className={labelClass}>
-                    Quantity *
+                    Quantity{selectedUnit ? ` (${selectedUnit})` : ""} *
 
                     <input
                       type="number"
@@ -760,7 +767,7 @@ export default function PurchaseFormModal(props: Props) {
                   {/* PURCHASE PRICE */}
 
                   <label className={labelClass}>
-                    Purchase Price *
+                    Purchase Price (₹) *
 
                     <input
                       type="number"
@@ -782,7 +789,7 @@ export default function PurchaseFormModal(props: Props) {
                   {/* MRP */}
 
                   <label className={labelClass}>
-                    MRP
+                    MRP (₹)
 
                     <input
                       type="number"
@@ -801,7 +808,7 @@ export default function PurchaseFormModal(props: Props) {
                   {/* SELLING PRICE */}
 
                   <label className={labelClass}>
-                    Selling Price
+                    Selling Price (₹)
 
                     <input
                       type="number"
@@ -820,7 +827,7 @@ export default function PurchaseFormModal(props: Props) {
                   {/* DISCOUNT */}
 
                   <label className={labelClass}>
-                    Discount
+                    Item Discount (₹)
 
                     <input
                       type="number"
@@ -839,7 +846,7 @@ export default function PurchaseFormModal(props: Props) {
                   {/* TAX */}
 
                   <label className={labelClass}>
-                    Tax
+                    Item Tax (₹)
 
                     <input
                       type="number"
@@ -986,11 +993,11 @@ export default function PurchaseFormModal(props: Props) {
                         "Product",
                         "Attributes",
                         "Quantity",
-                        "Purchase Price",
-                        "MRP",
-                        "Selling Price",
-                        "Discount",
-                        "Tax",
+                        "Purchase Price (₹)",
+                        "MRP (₹)",
+                        "Selling Price (₹)",
+                        "Discount (₹)",
+                        "Tax (₹)",
                         "Total",
                         ...(!isView ? ["Action"] : []),
                       ].map((heading) => (
@@ -1200,7 +1207,7 @@ export default function PurchaseFormModal(props: Props) {
                       htmlFor="purchase-discount"
                       className="text-slate-600"
                     >
-                      Overall Discount
+                      Overall Discount (₹)
                     </label>
 
                     <input
@@ -1222,7 +1229,7 @@ export default function PurchaseFormModal(props: Props) {
                       htmlFor="purchase-tax"
                       className="text-slate-600"
                     >
-                      Overall Tax
+                      Overall Tax (₹)
                     </label>
 
                     <input
@@ -1270,7 +1277,7 @@ export default function PurchaseFormModal(props: Props) {
                   </div>
 
                   <label className={labelClass}>
-                    Paid Amount
+                    Paid Amount (₹)
 
                     <input
                       type="number"

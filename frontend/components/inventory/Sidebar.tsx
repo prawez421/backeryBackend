@@ -22,6 +22,7 @@ import {
   Ruler,
   Settings2,
   QrCode,
+  MapPin,
 } from "lucide-react";
 
 import { toast } from "sonner";
@@ -47,6 +48,7 @@ type MenuItem = {
 
 const masterItems: SubItem[] = [
   { label: "Vendor Master", href: "/inventory/master_setup/vendor" },
+   { label: "PinCode", href: "/inventory/master_setup/pincodes" },
   { label: "Unit Master", href: "/inventory/master_setup/units" },
   { label: "Category Master", href: "/inventory/master_setup/category" },
   { label: "Sub Category Master", href: "/inventory/master_setup/sub_category" },
@@ -57,6 +59,7 @@ const masterItems: SubItem[] = [
 
 const masterIcons: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
   "/inventory/master_setup/vendor": Truck,
+  "/inventory/master_setup/pincodes": MapPin,
   "/inventory/master_setup/units": Ruler,
   "/inventory/master_setup/category": Tags,
   "/inventory/master_setup/sub_category": Tags,

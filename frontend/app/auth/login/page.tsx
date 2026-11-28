@@ -80,7 +80,8 @@ export default function LoginPage() {
       } else if (role === "manager") {
         router.replace("/inventory");
       } else if (role === "admin") {
-        router.replace("/inventory");
+        toast.info("Admin Panel abhi available nahi hai. Aapko home page par bheja ja raha hai.");
+        router.replace("/");
       } else {
         router.replace("/");
       }
