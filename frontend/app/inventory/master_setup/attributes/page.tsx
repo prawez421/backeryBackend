@@ -101,7 +101,7 @@ export default function AttributePage() {
       );
     } catch (error: any) {
       console.error("Category List Error:", error);
-      toast.error(error.response?.data?.message || "Category list load nahi hui");
+      toast.error(error.response?.data?.message || "Could not load the category list.");
     }
   };
 
@@ -135,7 +135,7 @@ export default function AttributePage() {
 
       toast.error(
         error.response?.data?.message ||
-          "Attribute list load nahi hui"
+          "Could not load the attribute list."
       );
     } finally {
       setLoading(false);
@@ -299,7 +299,7 @@ export default function AttributePage() {
         String(
           validationMessage ||
             error.response?.data?.message ||
-            "Attribute save nahi hua"
+            "Could not save the attribute."
         )
       );
 
@@ -336,7 +336,7 @@ export default function AttributePage() {
 
       toast.error(
         error.response?.data?.message ||
-          "Attribute delete nahi hua"
+          "Could not delete the attribute."
       );
     }
   };

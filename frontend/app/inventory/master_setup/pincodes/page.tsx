@@ -79,7 +79,7 @@ export default function PincodeMasterPage() {
       const response = await axiosInstance.get(ProjectApiList.pincodeList);
       setPincodes(Array.isArray(response.data?.data) ? response.data.data : []);
     } catch (error: unknown) {
-      toast.error(getErrorMessage(error, "Pincode list load nahi hui"));
+      toast.error(getErrorMessage(error, "Could not load the pincode list."));
     } finally {
       setLoading(false);
     }
@@ -93,7 +93,7 @@ export default function PincodeMasterPage() {
         const response = await axiosInstance.get(ProjectApiList.pincodeList);
         if (active) setPincodes(Array.isArray(response.data?.data) ? response.data.data : []);
       } catch (error: unknown) {
-        if (active) toast.error(getErrorMessage(error, "Pincode list load nahi hui"));
+        if (active) toast.error(getErrorMessage(error, "Could not load the pincode list."));
       } finally {
         if (active) setLoading(false);
       }
@@ -154,11 +154,11 @@ export default function PincodeMasterPage() {
     event.preventDefault();
 
     if (!/^\d{6}$/.test(form.pincode)) {
-      toast.error("Pincode exactly 6 digits ka hona chahiye");
+      toast.error("The pincode must contain exactly 6 digits.");
       return;
     }
     if (!form.city.trim() || !form.state.trim()) {
-      toast.error("City aur State required hain");
+      toast.error("City and state are required.");
       return;
     }
 
@@ -198,7 +198,7 @@ export default function PincodeMasterPage() {
       closeModal();
       await fetchPincodes();
     } catch (error: unknown) {
-      toast.error(getErrorMessage(error, "Pincode delete nahi hua"));
+      toast.error(getErrorMessage(error, "Could not delete pincode."));
     } finally {
       setSaving(false);
     }

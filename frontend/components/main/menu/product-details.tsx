@@ -7,6 +7,11 @@ import axiosInstance from "@/app/api/axiosInstance";
 import ProjectApiList from "@/app/api/ProjectApiList";
 import { STORAGE_URL } from "@/app/api/BaseUrls";
 import {
+    clearVerifiedPincode,
+    getVerifiedPincode,
+    rememberVerifiedPincode,
+} from "./pincodeVerification";
+import {
     AlertCircle,
     CheckCircle2,
     Heart,
@@ -343,6 +348,56 @@ function ProductDetailsContent({
     const [liked, setLiked] = useState(false);
     const [wishlistBusy, setWishlistBusy] = useState(false);
     const [adding, setAdding] = useState(false);
+    const deliveryVerified = deliveryStatus?.type === "info";
+
+    useEffect(() => {
+        const verifiedPincode = getVerifiedPincode();
+        if (!verifiedPincode) return;
+
+        let active = true;
+
+        const restoreDeliveryStatus = async () => {
+            setDeliveryLoading(true);
+            try {
+                const response = await axiosInstance.get(
+                    ProjectApiList.pincodeCheck(verifiedPincode)
+                );
+                if (!active) return;
+
+                if (response.data?.available === true) {
+                    setPincode(verifiedPincode);
+                    setDeliveryStatus({
+                        type: "info",
+                        text: "Delivery is available for this pincode.",
+                    });
+                    return;
+                }
+
+                clearVerifiedPincode();
+                setDeliveryStatus({
+                    type: "error",
+                    text: response.data?.message ||
+                        "Sorry, delivery is not available for this pincode.",
+                });
+            } catch (error) {
+                console.error("Saved pincode verification failed:", error);
+                if (!active) return;
+
+                clearVerifiedPincode();
+                setDeliveryStatus({
+                    type: "error",
+                    text: "Unable to check delivery availability. Please try again.",
+                });
+            } finally {
+                if (active) setDeliveryLoading(false);
+            }
+        };
+
+        void restoreDeliveryStatus();
+        return () => {
+            active = false;
+        };
+    }, []);
 
     useEffect(() => {
         const token =
@@ -507,8 +562,9 @@ function ProductDetailsContent({
         e: React.FormEvent<HTMLFormElement>
     ) {
         e.preventDefault();
+        const checkedPincode = pincode;
 
-        if (!/^\d{6}$/.test(pincode)) {
+        if (!/^\d{6}$/.test(checkedPincode)) {
             setDeliveryStatus({
                 type: "error",
                 text: "Please enter a valid 6-digit PIN code.",
@@ -519,19 +575,27 @@ function ProductDetailsContent({
         try {
             setDeliveryLoading(true);
             const response = await axiosInstance.get(
-                ProjectApiList.pincodeCheck(pincode)
+                ProjectApiList.pincodeCheck(checkedPincode)
             );
             const available = response.data?.available === true;
 
+            if (available) {
+                rememberVerifiedPincode(checkedPincode);
+            } else {
+                clearVerifiedPincode();
+            }
+
+            setPincode(checkedPincode);
             setDeliveryStatus({
                 type: available ? "info" : "error",
-                text: response.data?.message ||
-                    (available
-                        ? "Delivery is available for this pincode."
-                        : "Sorry, delivery is not available for this pincode."),
+                text: available
+                    ? "Delivery is available for this pincode."
+                    : response.data?.message ||
+                      "Sorry, delivery is not available for this pincode.",
             });
         } catch (error) {
             console.error("Pincode delivery check failed:", error);
+            clearVerifiedPincode();
             setDeliveryStatus({
                 type: "error",
                 text: "Unable to check delivery availability. Please try again.",
@@ -545,6 +609,13 @@ function ProductDetailsContent({
 
     async function handleChangeCartQty(delta: number) {
         if (!currentCartItem || updatingCart) return;
+
+        if (delta > 0 && !deliveryVerified) {
+            const errorMessage = "Please verify delivery availability before adding items.";
+            setActionError(errorMessage);
+            toast.error(errorMessage);
+            return;
+        }
 
         setActionError("");
         const nextQuantity = currentCartItem.quantity + delta;
@@ -593,6 +664,11 @@ function ProductDetailsContent({
         if (!product || !selectedPurchase || adding || cartLoading) return;
 
         setActionError("");
+
+        if (!deliveryVerified) {
+            setActionError("Please verify delivery availability before adding items.");
+            return;
+        }
 
         if (sellingPrice <= 0) {
             setActionError("Price is not available for this option.");
@@ -958,10 +1034,12 @@ function ProductDetailsContent({
                     type="text"
                     inputMode="numeric"
                     maxLength={6}
+                    disabled={deliveryLoading}
                     value={pincode}
                     onChange={(e) => {
                         setPincode(e.target.value.replace(/\D/g, ""));
                         setDeliveryStatus(null);
+                        clearVerifiedPincode();
                     }}
                     placeholder="Enter 6-digit PIN code"
                     className="h-10 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-sm outline-none focus:border-red-500"
@@ -975,6 +1053,12 @@ function ProductDetailsContent({
                     {deliveryLoading ? "Checking..." : "Check"}
                 </button>
             </div>
+
+            {!deliveryStatus && !deliveryLoading && (
+                <p className="mt-2.5 text-xs text-gray-500">
+                    Verify your PIN code to enable cart actions.
+                </p>
+            )}
 
             {deliveryStatus && (
                 <p
@@ -1029,7 +1113,11 @@ function ProductDetailsContent({
                     <button
                         type="button"
                         onClick={() => handleChangeCartQty(1)}
-                        disabled={updatingCart || cartQty >= maxQuantity}
+                        disabled={
+                            updatingCart ||
+                            !deliveryVerified ||
+                            cartQty >= maxQuantity
+                        }
                         aria-label="Increase cart quantity"
                         className="flex h-9 w-9 items-center justify-center rounded-full text-gray-700 transition hover:bg-gray-100 hover:text-gray-900 disabled:opacity-40"
                     >
@@ -1045,6 +1133,7 @@ function ProductDetailsContent({
                         adding ||
                         cartLoading ||
                         updatingCart ||
+                        !deliveryVerified ||
                         !selectedPurchase ||
                         sellingPrice <= 0 ||
                         outOfStock
@@ -1073,6 +1162,7 @@ function ProductDetailsContent({
                     adding ||
                     cartLoading ||
                     updatingCart ||
+                    !deliveryVerified ||
                     !selectedPurchase ||
                     sellingPrice <= 0 ||
                     outOfStock

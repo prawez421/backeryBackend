@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -67,7 +73,7 @@ function resolveMediaUrl(url?: string): string {
   return baseUrl ? `${baseUrl}${cleanPath}` : cleanPath;
 }
 
-export default function PaymentPage() {
+function PaymentPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -152,7 +158,7 @@ export default function PaymentPage() {
       }
     } catch (error) {
       console.error("Failed to fetch UPI & QR from backend:", error);
-      toast.error("UPI aur QR details backend se load nahi ho sake.");
+      toast.error("Could not load UPI and QR details.");
       if (Number.isFinite(amountParam) && amountParam > 0) {
         setOrderAmount(amountParam);
       }
@@ -203,10 +209,10 @@ export default function PaymentPage() {
     try {
       await navigator.clipboard.writeText(upiId);
       setCopiedUpi(true);
-      toast.success("UPI ID copy ho gayi.");
+      toast.success("UPI ID copied.");
       setTimeout(() => setCopiedUpi(false), 2000);
     } catch {
-      toast.error("Copy nahi ho saka. Please manually copy karein.");
+      toast.error("Could not copy automatically. Please copy it manually.");
     }
   };
 
@@ -237,8 +243,8 @@ export default function PaymentPage() {
 
       toast.success(
         orderNumber
-          ? `Payment ho gaya! Order #${orderNumber} place ho chuka hai.`
-          : "Payment complete! Aapka order place ho chuka hai."
+          ? `Payment completed successfully! Order #${orderNumber} has been placed.`
+          : "Payment completed successfully! Your order has been placed."
       );
       router.push("/account/orders");
     } catch (error: unknown) {
@@ -249,7 +255,7 @@ export default function PaymentPage() {
         }
       )?.response?.data?.message;
       toast.error(
-        message || "Order confirm nahi ho saka. Kripya dubara try karein."
+        message || "Could not confirm the order. Please try again."
       );
     } finally {
       setSubmitting(false);
@@ -483,5 +489,19 @@ export default function PaymentPage() {
         </footer>
       </div>
     </main>
+  );
+}
+
+export default function PaymentPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center bg-[#fff9f6] px-4 text-[#30211e]">
+          <p>Loading payment details...</p>
+        </main>
+      }
+    >
+      <PaymentPageContent />
+    </Suspense>
   );
 }

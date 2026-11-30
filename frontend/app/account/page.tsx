@@ -50,7 +50,7 @@ export default function AccountHomePage() {
       })
       .catch((error: unknown) => {
         console.error("Could not load account overview:", error);
-        toast.error("Account overview load nahi ho saka.");
+        toast.error("Could not load account overview.");
       })
       .finally(() => {
         if (active) setLoading(false);

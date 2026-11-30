@@ -128,7 +128,7 @@ export default function SubCategoryMasterPage() {
 
       toast.error(
         error.response?.data?.message ||
-        "Sub Category list load nahi hui"
+        "Could not load the subcategory list."
       );
     } finally {
       setLoading(false);
@@ -232,7 +232,7 @@ export default function SubCategoryMasterPage() {
   const openAddModal = () => {
     if (categories.length === 0) {
       toast.error(
-        "Sub Category API se koi Category nahi mili"
+        "No category was found from the subcategory API."
       );
       return;
     }
@@ -300,12 +300,12 @@ export default function SubCategoryMasterPage() {
     event.preventDefault();
 
     if (!form.category_id) {
-      toast.error("Category select karein");
+      toast.error("Please select a category.");
       return;
     }
 
     if (!form.sub_category_name.trim()) {
-      toast.error("Sub Category Name required hai");
+      toast.error("Subcategory name is required.");
       return;
     }
 
@@ -314,7 +314,7 @@ export default function SubCategoryMasterPage() {
     );
 
     if (!selectedCategory) {
-      toast.error("Valid Category select karein");
+      toast.error("Please select a valid category.");
       return;
     }
 

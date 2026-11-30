@@ -17,6 +17,10 @@ import axiosInstance from "@/app/api/axiosInstance";
 import ProjectApiList from "@/app/api/ProjectApiList";
 
 import type { Product } from "./ProductsGrid";
+import {
+  clearVerifiedPincode,
+  getVerifiedPincode,
+} from "./pincodeVerification";
 
 /* =====================================================
    PROPS & STORAGE KEYS
@@ -148,8 +152,33 @@ export default function ProductCard({
   const handleAddToCart = async () => {
     if (adding) return;
 
+    const pincode = getVerifiedPincode();
+    if (!pincode) {
+      toast.error("Check delivery availability before adding this item.");
+      router.push(`/menu?id=${product.id}`);
+      return;
+    }
+
     try {
       setAdding(true);
+
+      let deliveryResponse;
+      try {
+        deliveryResponse = await axiosInstance.get(
+          ProjectApiList.pincodeCheck(pincode)
+        );
+      } catch (error) {
+        console.error("Pincode verification failed:", error);
+        toast.error("Could not verify delivery availability. Please try again.");
+        return;
+      }
+
+      if (deliveryResponse.data?.available !== true) {
+        clearVerifiedPincode();
+        toast.error("Delivery is unavailable for your pincode. Please check another one.");
+        router.push(`/menu?id=${product.id}`);
+        return;
+      }
 
       const sessionId = getGuestSessionId();
 
@@ -191,10 +220,10 @@ export default function ProductCard({
       }
 
       toast.success(`${product.name} added to cart.`);
-      router.push("/cart");
     } catch (error) {
       console.error("Add to cart error:", error);
       toast.error("Could not add item to cart. Please try again.");
+    } finally {
       setAdding(false);
     }
   };

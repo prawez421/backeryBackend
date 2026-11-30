@@ -502,7 +502,7 @@ const handleUpdateItem = (
 
     const productName =
       purchase.items
-        ?.map((item: any) => item.product?.product_name || "")
+        ?.map((item) => item.product?.product_name || "")
         .join(" ") || "";
 
     const matchesSearch =

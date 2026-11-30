@@ -41,6 +41,19 @@ type BackendItem = {
   product?: { name?: string; title?: string; price?: number | string };
 };
 
+type SavedAddress = {
+  id: number;
+  label: string;
+  recipient_name: string;
+  phone: string;
+  address_line: string;
+  landmark?: string | null;
+  city: string;
+  state?: string | null;
+  pincode: string;
+  is_default: boolean;
+};
+
 const DELIVERY_SLOTS = [
   "10:00 AM - 01:00 PM",
   "01:00 PM - 04:00 PM",
@@ -84,6 +97,10 @@ export default function CheckoutPage() {
   const [landmark, setLandmark] = useState("");
   const [city, setCity] = useState("");
   const [pincode, setPincode] = useState("");
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [savedAddressesLoaded, setSavedAddressesLoaded] = useState(false);
+  const [savedAddressesLoadFailed, setSavedAddressesLoadFailed] = useState(false);
+  const [selectedAddressId, setSelectedAddressId] = useState("");
 
   // Delivery Date & Slot
   const [deliveryDate, setDeliveryDate] = useState(todayStr);
@@ -110,7 +127,10 @@ export default function CheckoutPage() {
           const u = JSON.parse(rawUser);
           if (u?.name) setCustomerName((prev) => prev || u.name);
           if (u?.email) setCustomerEmail((prev) => prev || u.email);
-          if (u?.phone) setCustomerPhone((prev) => prev || u.phone);
+          if (u?.phone) {
+            const phone = String(u.phone).replace(/\D/g, "").slice(-10);
+            setCustomerPhone((prev) => prev || phone);
+          }
         }
       } catch {
         // ignore invalid JSON in localStorage
@@ -126,6 +146,63 @@ export default function CheckoutPage() {
       window.removeEventListener("storage", syncAuth);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isLoggedIn) return;
+
+    let active = true;
+    const loadSavedAddresses = async () => {
+      try {
+        const response = await axiosInstance.get<{
+          data?: SavedAddress[];
+        }>(ProjectApiList.accountAddresses);
+        const addresses = response.data?.data;
+
+        if (!Array.isArray(addresses)) {
+          throw new Error("Invalid saved addresses response.");
+        }
+
+        if (active) setSavedAddresses(addresses);
+      } catch (error) {
+        console.error("Could not load saved addresses:", error);
+        if (active) {
+          setSavedAddressesLoadFailed(true);
+          toast.error("Could not load saved addresses.");
+        }
+      } finally {
+        if (active) setSavedAddressesLoaded(true);
+      }
+    };
+
+    void loadSavedAddresses();
+    return () => {
+      active = false;
+    };
+  }, [isLoggedIn]);
+
+  const handleSavedAddressChange = (addressId: string) => {
+    setSelectedAddressId(addressId);
+
+    const address = savedAddresses.find(
+      (savedAddress) => String(savedAddress.id) === addressId
+    );
+    if (!address) {
+      setCustomerName("");
+      setCustomerPhone("");
+      setAddressLine("");
+      setLandmark("");
+      setCity("");
+      setPincode("");
+      return;
+    }
+
+    setCustomerName(address.recipient_name);
+    setCustomerPhone(address.phone.replace(/\D/g, "").slice(-10));
+    setAddressLine(address.address_line);
+    setLandmark(address.landmark ?? "");
+    setCity(address.city);
+    setPincode(address.pincode.replace(/\D/g, "").slice(0, 6));
+  };
 
   const loadCart = useCallback(async () => {
     try {
@@ -149,6 +226,7 @@ export default function CheckoutPage() {
       }));
 
       if (mapped.length === 0) {
+        toast.error("Your cart is empty.");
         router.replace("/cart");
         return;
       }
@@ -156,7 +234,7 @@ export default function CheckoutPage() {
       setItems(mapped);
     } catch (err) {
       console.error("Checkout cart load error:", err);
-      toast.error("Cart load nahi ho saka.");
+      toast.error("Unable to load your cart.");
       router.replace("/cart");
     } finally {
       setLoadingCart(false);
@@ -177,12 +255,17 @@ export default function CheckoutPage() {
 
   const handleProceedToPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || items.length === 0) return;
+    if (submitting) return;
+    if (items.length === 0) {
+      toast.error("Your cart is empty.");
+      router.replace("/cart");
+      return;
+    }
 
     const token = getAuthToken();
     if (!token || !isLoggedIn) {
       toast.error(
-        "Alert: Pehle login karein, uske baad hi order place hoga! (Sirf UPI / QR payment available hai)"
+        "Please log in before placing your order. UPI and QR payments are available."
       );
       router.push("/auth/login?redirect=/account/checkout");
       return;
@@ -196,6 +279,11 @@ export default function CheckoutPage() {
       !pincode.trim()
     ) {
       toast.error("Please fill all required delivery address fields.");
+      return;
+    }
+
+    if (!/^\d{10}$/.test(customerPhone.trim())) {
+      toast.error("Please enter a valid 10-digit phone number.");
       return;
     }
 
@@ -252,7 +340,7 @@ export default function CheckoutPage() {
         })
       );
 
-      toast.info("UPI & QR payment page open ho raha hai...");
+      toast.info("Opening the UPI and QR payment page...");
       router.push(
         `/account/payment?payment_id=${paymentId}&amount=${encodeURIComponent(
           String(
@@ -277,7 +365,7 @@ export default function CheckoutPage() {
       )?.response;
 
       if (errData?.status === 401) {
-        toast.error("Pehle login karein, uske baad hi order place hoga.");
+        toast.error("Please log in before placing your order.");
         router.push("/auth/login?redirect=/account/checkout");
         return;
       }
@@ -291,7 +379,7 @@ export default function CheckoutPage() {
           errData?.data?.message ||
           (error instanceof Error
             ? error.message
-            : "Payment page open nahi ho saka.")
+            : "Could not open the payment page.")
       );
     } finally {
       setSubmitting(false);
@@ -336,36 +424,7 @@ export default function CheckoutPage() {
         </div>
 
         {/* LOGIN ALERT MESSAGE WHEN NOT LOGGED IN */}
-        {!isLoggedIn && (
-          <div
-            role="alert"
-            className="mb-6 flex flex-col justify-between gap-4 rounded-[20px] border border-red-200 bg-red-50/90 px-5 py-4 text-red-900 shadow-sm sm:flex-row sm:items-center"
-          >
-            <div className="flex items-start gap-3">
-              <AlertCircle
-                size={20}
-                className="mt-0.5 shrink-0 text-red-600"
-              />
-              <div>
-                <p className="text-sm font-bold text-red-800">
-                  Alert: Pehle login karein, uske baad hi order place hoga!
-                </p>
-                <p className="mt-0.5 text-xs text-red-700">
-                  Bina login ke order place nahi ho sakta. Is checkout mein
-                  sirf UPI / QR payment hi available hai.
-                </p>
-              </div>
-            </div>
-
-            <Link
-              href="/auth/login?redirect=/account/checkout"
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#9a1e2f] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#801827]"
-            >
-              <LogIn size={14} />
-              Login Now
-            </Link>
-          </div>
-        )}
+        
 
         <form
           onSubmit={handleProceedToPayment}
@@ -389,6 +448,54 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
+              {isLoggedIn && (
+                <div className="mb-5">
+                  <label
+                    htmlFor="saved-address"
+                    className="mb-1.5 block text-xs font-semibold text-[#493630]"
+                  >
+                    Choose a saved address
+                  </label>
+                  <select
+                    id="saved-address"
+                    value={selectedAddressId}
+                    onChange={(event) =>
+                      handleSavedAddressChange(event.target.value)
+                    }
+                    disabled={!savedAddressesLoaded}
+                    className="w-full rounded-xl border border-[#e4d2cd] bg-[#fffaf8] px-4 py-3 text-sm text-[#30211d] outline-none focus:border-[#9a1e2f] disabled:opacity-60"
+                  >
+                    <option value="">
+                      {savedAddressesLoaded
+                        ? "Enter a new address"
+                        : "Loading saved addresses..."}
+                    </option>
+                    {savedAddresses.map((address) => (
+                      <option key={address.id} value={String(address.id)}>
+                        {address.label}
+                        {address.is_default ? " (Default)" : ""} —{" "}
+                        {address.address_line}, {address.city},{" "}
+                        {address.pincode}
+                      </option>
+                    ))}
+                  </select>
+                  {savedAddressesLoaded &&
+                    !savedAddressesLoadFailed &&
+                    savedAddresses.length === 0 && (
+                    <p className="mt-2 text-xs text-[#89736c]">
+                      No saved addresses yet.{" "}
+                      <Link
+                        href="/account/addresses"
+                        className="font-semibold text-[#9a1e2f] hover:underline"
+                      >
+                        Add one in My Addresses
+                      </Link>
+                      .
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-[#493630]">
@@ -398,7 +505,10 @@ export default function CheckoutPage() {
                     type="text"
                     required
                     value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
+                    onChange={(e) => {
+                      setSelectedAddressId("");
+                      setCustomerName(e.target.value);
+                    }}
                     placeholder="Enter your full name"
                     className="w-full rounded-xl border border-[#e4d2cd] bg-[#fffaf8] px-4 py-3 text-sm text-[#30211d] outline-none focus:border-[#9a1e2f]"
                   />
@@ -414,9 +524,10 @@ export default function CheckoutPage() {
                     maxLength={10}
                     required
                     value={customerPhone}
-                    onChange={(e) =>
-                      setCustomerPhone(e.target.value.replace(/\D/g, ""))
-                    }
+                    onChange={(e) => {
+                      setSelectedAddressId("");
+                      setCustomerPhone(e.target.value.replace(/\D/g, ""));
+                    }}
                     placeholder="Enter 10-digit mobile number"
                     className="w-full rounded-xl border border-[#e4d2cd] bg-[#fffaf8] px-4 py-3 text-sm text-[#30211d] outline-none focus:border-[#9a1e2f]"
                   />
@@ -443,7 +554,10 @@ export default function CheckoutPage() {
                     rows={2}
                     required
                     value={addressLine}
-                    onChange={(e) => setAddressLine(e.target.value)}
+                    onChange={(e) => {
+                      setSelectedAddressId("");
+                      setAddressLine(e.target.value);
+                    }}
                     placeholder="Complete delivery address"
                     className="w-full rounded-xl border border-[#e4d2cd] bg-[#fffaf8] px-4 py-3 text-sm text-[#30211d] outline-none focus:border-[#9a1e2f]"
                   />
@@ -456,7 +570,10 @@ export default function CheckoutPage() {
                   <input
                     type="text"
                     value={landmark}
-                    onChange={(e) => setLandmark(e.target.value)}
+                    onChange={(e) => {
+                      setSelectedAddressId("");
+                      setLandmark(e.target.value);
+                    }}
                     placeholder="Near temple, school, etc."
                     className="w-full rounded-xl border border-[#e4d2cd] bg-[#fffaf8] px-4 py-3 text-sm text-[#30211d] outline-none focus:border-[#9a1e2f]"
                   />
@@ -471,7 +588,10 @@ export default function CheckoutPage() {
                       type="text"
                       required
                       value={city}
-                      onChange={(e) => setCity(e.target.value)}
+                      onChange={(e) => {
+                        setSelectedAddressId("");
+                        setCity(e.target.value);
+                      }}
                       placeholder="City"
                       className="w-full rounded-xl border border-[#e4d2cd] bg-[#fffaf8] px-4 py-3 text-sm text-[#30211d] outline-none focus:border-[#9a1e2f]"
                     />
@@ -488,9 +608,10 @@ export default function CheckoutPage() {
                       maxLength={6}
                       required
                       value={pincode}
-                      onChange={(e) =>
-                        setPincode(e.target.value.replace(/\D/g, ""))
-                      }
+                      onChange={(e) => {
+                        setSelectedAddressId("");
+                        setPincode(e.target.value.replace(/\D/g, ""));
+                      }}
                       placeholder="6-digit pincode"
                       className="w-full rounded-xl border border-[#e4d2cd] bg-[#fffaf8] px-4 py-3 text-sm text-[#30211d] outline-none focus:border-[#9a1e2f]"
                     />

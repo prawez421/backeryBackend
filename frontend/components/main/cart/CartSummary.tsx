@@ -156,6 +156,16 @@ export default function CartSummary({
   const handleCheckout = async () => {
     if (isDisabled) return;
 
+    const token =
+      localStorage.getItem("token") || localStorage.getItem("user_token");
+    if (!token) {
+      toast.error("Please log in to continue to checkout.");
+      router.push(
+        `/auth/login?redirect=${encodeURIComponent("/account/checkout")}`
+      );
+      return;
+    }
+
     try {
       setCheckingOut(true);
 

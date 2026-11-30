@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 import axiosInstance from "@/app/api/axiosInstance";
 import ProjectApiList from "@/app/api/ProjectApiList";
@@ -130,7 +131,7 @@ export default function CreatePurchasePage() {
       console.error("Master data error:", error);
       console.error("API Error:", error?.response?.data);
 
-      alert(
+      toast.error(
         error?.response?.data?.message ||
           "Unable to load vendors and products."
       );
@@ -247,25 +248,25 @@ export default function CreatePurchasePage() {
 
     // Vendor validation
     if (!vendorId) {
-      alert("Please select vendor.");
+      toast.error("Please select vendor.");
       return;
     }
 
     // Invoice validation
     if (!invoiceNumber.trim()) {
-      alert("Please enter invoice number.");
+      toast.error("Please enter invoice number.");
       return;
     }
 
     // Date validation
     if (!purchaseDate) {
-      alert("Please select purchase date.");
+      toast.error("Please select purchase date.");
       return;
     }
 
     // Product validation
     if (!items.length) {
-      alert("Please add at least one product.");
+      toast.error("Please add at least one product.");
       return;
     }
 
@@ -278,7 +279,7 @@ export default function CreatePurchasePage() {
     );
 
     if (invalidItem) {
-      alert(
+      toast.error(
         "Please enter valid product, quantity and purchase price."
       );
       return;
@@ -286,7 +287,7 @@ export default function CreatePurchasePage() {
 
     // Paid amount validation
     if (Number(paidAmount || 0) > grandTotal) {
-      alert("Paid amount cannot be greater than grand total.");
+      toast.error("Paid amount cannot be greater than grand total.");
       return;
     }
 
@@ -295,7 +296,7 @@ export default function CreatePurchasePage() {
       Number(discount || 0) < 0 ||
       Number(tax || 0) < 0
     ) {
-      alert("Amount, discount and tax cannot be negative.");
+      toast.error("Amount, discount and tax cannot be negative.");
       return;
     }
 
@@ -345,7 +346,7 @@ export default function CreatePurchasePage() {
 
       console.log("Purchase Created:", response.data);
 
-      alert(
+      toast.success(
         response?.data?.message ||
           "Purchase created successfully!"
       );
@@ -358,7 +359,7 @@ export default function CreatePurchasePage() {
       console.error("Purchase create error:", error);
       console.error("API Error:", error?.response?.data);
 
-      alert(
+      toast.error(
         error?.response?.data?.message ||
           "Unable to create purchase."
       );

@@ -50,7 +50,7 @@ export default function PaymentSettingsPage() {
         setQrImageUrl(resolveImageUrl(settings?.qr_image));
       } catch (error) {
         console.error("Payment settings load failed:", error);
-        toast.error("Payment settings load nahi ho sakin.");
+        toast.error("Could not load payment settings.");
       } finally {
         if (active) setLoading(false);
       }
@@ -81,10 +81,10 @@ export default function PaymentSettingsPage() {
       setQrImageUrl(resolveImageUrl(response.data?.data?.qr_image));
       setQrImageFile(null);
       setPreviewUrl("");
-      toast.success("Payment settings save ho gayi.");
+      toast.success("Payment settings saved.");
     } catch (error) {
       console.error("Payment settings save failed:", error);
-      toast.error("Payment settings save nahi ho sakin.");
+      toast.error("Could not save payment settings.");
     } finally {
       setSaving(false);
     }
@@ -168,7 +168,7 @@ export default function PaymentSettingsPage() {
                     onChange={(event) => {
                       const file = event.target.files?.[0] || null;
                       if (file && file.size > 2 * 1024 * 1024) {
-                        toast.error("QR image 2 MB se chhoti honi chahiye.");
+                        toast.error("The QR image must be smaller than 2 MB.");
                         event.target.value = "";
                         return;
                       }

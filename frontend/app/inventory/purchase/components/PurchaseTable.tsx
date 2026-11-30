@@ -23,6 +23,11 @@ export interface Purchase {
     vendor_name?: string;
     name?: string;
   };
+  items?: {
+    product?: {
+      product_name?: string | null;
+    } | null;
+  }[];
 
   invoice_number: string;
   purchase_date: string;

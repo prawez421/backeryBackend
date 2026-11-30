@@ -132,7 +132,7 @@ export default function MyOrdersPage() {
   const requestOrders = useCallback(async () => {
     const token = getAuthToken();
     if (!token) {
-      toast.error("Orders dekhne ke liye pehle login karein.");
+      toast.error("Please log in before viewing orders.");
       router.replace("/auth/login?redirect=/inventory/sell/orders");
       return null;
     }
@@ -168,10 +168,10 @@ export default function MyOrdersPage() {
           return;
         }
         if (status === 403) {
-          toast.error("Inventory orders sirf admin ya assigned branch manager dekh sakte hain.");
+          toast.error("Only admins or assigned branch managers can view inventory orders.");
           return;
         }
-        toast.error("Orders load nahi ho sake.");
+        toast.error("Could not load orders.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -207,10 +207,10 @@ export default function MyOrdersPage() {
           return;
         }
         if (status === 403) {
-          toast.error("Inventory orders sirf admin ya assigned branch manager dekh sakte hain.");
+          toast.error("Only admins or assigned branch managers can view inventory orders.");
           return;
         }
-        toast.error("Orders load nahi ho sake.");
+        toast.error("Could not load orders.");
       })
       .finally(() => setLoading(false));
   };

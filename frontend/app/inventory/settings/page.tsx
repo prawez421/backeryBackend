@@ -76,7 +76,7 @@ export default function InventorySettingsPage() {
       .catch((error: unknown) => {
         if (!active) return;
         console.error("Inventory profile load failed:", error);
-        toast.error(getErrorMessage(error, "User details load nahi ho paye."));
+        toast.error(getErrorMessage(error, "Could not load user details."));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -100,10 +100,10 @@ export default function InventorySettingsPage() {
       if (profile && response.data.data) {
         setProfile({ ...profile, ...response.data.data });
       }
-      toast.success("User details update ho gaye.");
+      toast.success("User details updated.");
     } catch (error: unknown) {
       console.error("Inventory profile update failed:", error);
-      toast.error(getErrorMessage(error, "User details update nahi ho paye."));
+      toast.error(getErrorMessage(error, "Could not update user details."));
     } finally {
       setSavingProfile(false);
     }
@@ -114,11 +114,11 @@ export default function InventorySettingsPage() {
     if (changingPassword) return;
 
     if (newPassword.length < 8) {
-      toast.error("Naya password kam se kam 8 characters ka hona chahiye.");
+      toast.error("The new password must contain at least 8 characters.");
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error("Naya password aur confirmation match nahi karte.");
+      toast.error("The new password and confirmation do not match.");
       return;
     }
 
@@ -132,10 +132,10 @@ export default function InventorySettingsPage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      toast.success("Password successfully change ho gaya.");
+      toast.success("Password changed successfully.");
     } catch (error: unknown) {
       console.error("Inventory password change failed:", error);
-      toast.error(getErrorMessage(error, "Password change nahi ho paya."));
+      toast.error(getErrorMessage(error, "Could not change password."));
     } finally {
       setChangingPassword(false);
     }

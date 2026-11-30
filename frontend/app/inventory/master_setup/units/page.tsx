@@ -67,7 +67,7 @@ export default function UnitMasterPage() {
     } catch (error: any) {
       console.error(error);
       toast.error(
-        error.response?.data?.message || "Unit list load nahi hui"
+        error.response?.data?.message || "Could not load the unit list."
       );
     } finally {
       setLoading(false);
@@ -164,12 +164,12 @@ export default function UnitMasterPage() {
     e.preventDefault();
 
     if (!form.unit_name.trim()) {
-      toast.error("Unit name required hai");
+      toast.error("Unit name is required.");
       return;
     }
 
     if (!form.short_name.trim()) {
-      toast.error("Short name required hai");
+      toast.error("Short name is required.");
       return;
     }
 

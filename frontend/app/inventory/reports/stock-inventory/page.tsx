@@ -112,7 +112,7 @@ export default function StockInventoryReportPage() {
       setProducts(await loadInventoryData());
     } catch (error) {
       console.error("Stock inventory report fetch failed:", error);
-      toast.error("Stock inventory report load nahi ho payi.");
+      toast.error("Could not load the stock inventory report.");
     } finally {
       setLoading(false);
     }
@@ -127,7 +127,7 @@ export default function StockInventoryReportPage() {
       .catch((error: unknown) => {
         if (!active) return;
         console.error("Stock inventory report fetch failed:", error);
-        toast.error("Stock inventory report load nahi ho payi.");
+        toast.error("Could not load the stock inventory report.");
       })
       .finally(() => {
         if (active) setLoading(false);

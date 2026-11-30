@@ -52,7 +52,7 @@ export default function SalesAnalysisReportPage() {
       setOrders(readReportRows<SalesOrder>(response.data));
     } catch (error) {
       console.error("Sales analysis report fetch failed:", error);
-      toast.error("Sales report load nahi ho payi.");
+      toast.error("Could not load the sales report.");
     } finally {
       setLoading(false);
     }
@@ -68,7 +68,7 @@ export default function SalesAnalysisReportPage() {
       .catch((error: unknown) => {
         if (!active) return;
         console.error("Sales analysis report fetch failed:", error);
-        toast.error("Sales report load nahi ho payi.");
+        toast.error("Could not load the sales report.");
       })
       .finally(() => {
         if (active) setLoading(false);

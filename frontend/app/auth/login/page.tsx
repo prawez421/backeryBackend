@@ -13,6 +13,20 @@ import axiosInstance, {
 
 import ProjectApiList from "@/app/api/ProjectApiList";
 
+function getRedirectPath(): string | null {
+  const redirect = new URLSearchParams(window.location.search).get("redirect");
+  if (
+    !redirect ||
+    !redirect.startsWith("/") ||
+    redirect.startsWith("//") ||
+    redirect.includes("\\")
+  ) {
+    return null;
+  }
+
+  return redirect;
+}
+
 export default function LoginPage() {
   const router = useRouter();
 
@@ -50,12 +64,12 @@ export default function LoginPage() {
       const user = response.data.user;
 
       if (!token) {
-        toast.error("Login response mein token nahi mila.");
+        toast.error("The login response did not include an authentication token.");
         return;
       }
 
       if (!user) {
-        toast.error("Login response mein user data nahi mila.");
+        toast.error("The login response did not include user data.");
         return;
       }
 
@@ -76,11 +90,11 @@ export default function LoginPage() {
         .toLowerCase();
 
       if (role === "user") {
-        router.replace("/menu");
+        router.replace(getRedirectPath() || "/menu");
       } else if (role === "manager") {
         router.replace("/inventory");
       } else if (role === "admin") {
-        toast.info("Admin Panel abhi available nahi hai. Aapko home page par bheja ja raha hai.");
+        toast.info("The admin panel is not available yet. Redirecting you to the home page.");
         router.replace("/");
       } else {
         router.replace("/");
@@ -128,10 +142,20 @@ export default function LoginPage() {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#fff8f3] px-4 py-10">
+      
       <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-xl">
-
+        {/* Back to Home  */}
+           <div className="mt-5 text-center">
+          <Link
+            href="/"
+            className="text-sm text-gray-500 hover:text-[#8b4513]"
+          >
+            ← Back to Home
+          </Link>
+        </div>
         {/* Logo */}
         <div className="mb-8 text-center">
+          
           <Link
             href="/"
             className="text-3xl font-bold tracking-tight text-[#8b4513]"

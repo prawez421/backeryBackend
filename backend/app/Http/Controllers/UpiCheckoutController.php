@@ -27,17 +27,34 @@ class UpiCheckoutController extends Controller
         ]);
 
         $user = $request->user();
+        $sessionId = trim((string) (
+            $request->header('X-Session-Id') ?? $validated['session_id'] ?? ''
+        ));
 
         $cart = DB::table('carts')
-            ->where(function ($q) use ($user, $validated) {
-                $q->where('user_id', $user->id);
-                if (!empty($validated['session_id'])) {
-                    $q->orWhere('session_id', $validated['session_id']);
-                }
-            })
+            ->where('user_id', $user->id)
             ->where('status', 'active')
-            ->orderByDesc('id')
+            ->whereExists(function ($query) {
+                $query->selectRaw('1')
+                    ->from('cart_items')
+                    ->whereColumn('cart_items.cart_id', 'carts.id');
+            })
+            ->orderBy('id')
             ->first();
+
+        if (!$cart && $sessionId !== '') {
+            $cart = DB::table('carts')
+                ->where('session_id', $sessionId)
+                ->whereNull('user_id')
+                ->where('status', 'active')
+                ->whereExists(function ($query) {
+                    $query->selectRaw('1')
+                        ->from('cart_items')
+                        ->whereColumn('cart_items.cart_id', 'carts.id');
+                })
+                ->orderBy('id')
+                ->first();
+        }
 
         $cartItems = $cart
             ? DB::table('cart_items')
@@ -58,7 +75,7 @@ class UpiCheckoutController extends Controller
         if ($cartItems->isEmpty()) {
             return response()->json([
                 'status' => false,
-                'message' => 'Aapka cart khali hai.',
+                'message' => 'Your cart is empty.',
             ], 422);
         }
 
@@ -136,7 +153,7 @@ class UpiCheckoutController extends Controller
             if (!$payment) {
                 return response()->json([
                     'status' => false,
-                    'message' => 'Payment record nahi mila.',
+                    'message' => 'Payment record not found.',
                 ], 404);
             }
 
@@ -144,7 +161,7 @@ class UpiCheckoutController extends Controller
                 $existingOrder = DB::table('orders')->where('id', $payment->order_id)->first();
                 return response()->json([
                     'status' => true,
-                    'message' => 'Order pehle hi place ho chuka hai.',
+                    'message' => 'The order has already been placed.',
                     'order' => $existingOrder,
                 ]);
             }
@@ -155,7 +172,7 @@ class UpiCheckoutController extends Controller
             if ($checkout === [] || $items === []) {
                 return response()->json([
                     'status' => false,
-                    'message' => 'Checkout details missing hain.',
+                    'message' => 'Checkout details are missing.',
                 ], 422);
             }
 
@@ -232,7 +249,7 @@ class UpiCheckoutController extends Controller
 
             return response()->json([
                 'status' => true,
-                'message' => 'Payment confirmed aur order place ho gaya.',
+                'message' => 'Payment confirmed and order placed successfully.',
                 'order' => $order,
             ], 201);
         });

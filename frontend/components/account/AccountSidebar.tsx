@@ -66,7 +66,7 @@ export default function AccountSidebar() {
       router.replace("/auth/login");
     } catch (error) {
       console.error("Account logout failed:", error);
-      toast.error("Logout nahi ho saka. Dobara try karein.");
+      toast.error("Could not log out. Please try again.");
     } finally {
       setLoggingOut(false);
     }

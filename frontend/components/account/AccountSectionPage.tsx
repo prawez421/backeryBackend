@@ -110,7 +110,7 @@ function useAccountData<T>(endpoint: string, emptyValue: T) {
       })
       .catch((error: unknown) => {
         console.error(`Could not load account data from ${endpoint}:`, error);
-        toast.error("Data load nahi ho saka. Dobara try karein.");
+        toast.error("Could not load data. Please try again.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -127,7 +127,7 @@ function useAccountData<T>(endpoint: string, emptyValue: T) {
       setData(await fetchData());
     } catch (error) {
       console.error(`Could not reload account data from ${endpoint}:`, error);
-      toast.error("Data load nahi ho saka. Dobara try karein.");
+      toast.error("Could not load data. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -195,7 +195,7 @@ function ProfileSection() {
       toast.success("Profile updated.");
     } catch (error) {
       console.error("Could not update account profile:", error);
-      toast.error("Profile update nahi ho saka.");
+      toast.error("Could not update profile.");
     } finally {
       setSaving(false);
     }
@@ -281,7 +281,7 @@ function AddressSection() {
       await reload();
     } catch (error) {
       console.error("Could not save address:", error);
-      toast.error("Address save nahi ho saka.");
+      toast.error("Could not save address.");
     } finally {
       setSaving(false);
     }
@@ -294,7 +294,7 @@ function AddressSection() {
       await reload();
     } catch (error) {
       console.error("Could not remove address:", error);
-      toast.error("Address remove nahi ho saka.");
+      toast.error("Could not remove address.");
     }
   };
 
@@ -407,7 +407,7 @@ function WishlistSection() {
       await reload();
     } catch (error) {
       console.error("Could not remove wishlist item:", error);
-      toast.error("Wishlist item remove nahi ho saka.");
+      toast.error("Could not remove the wishlist item.");
     }
   };
 
@@ -482,7 +482,7 @@ function CouponsSection() {
       toast.success("Coupon code copied.");
     } catch (error) {
       console.error("Could not copy coupon code:", error);
-      toast.error("Coupon code copy nahi ho saka.");
+      toast.error("Could not copy the coupon code.");
     }
   };
 
@@ -562,7 +562,7 @@ function ReviewsSection() {
       await reload();
     } catch (error) {
       console.error("Could not save review:", error);
-      toast.error("Review save nahi ho saka.");
+      toast.error("Could not save the review.");
     } finally {
       setSaving(false);
     }
@@ -667,7 +667,7 @@ function SupportSection() {
       await reload();
     } catch (error) {
       console.error("Could not submit support request:", error);
-      toast.error("Support request submit nahi ho saki.");
+      toast.error("Could not submit the support request.");
     } finally {
       setSaving(false);
     }

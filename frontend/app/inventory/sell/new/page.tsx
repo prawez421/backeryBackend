@@ -120,7 +120,7 @@ export default function SellProductCatalogPage() {
       setCategories(Array.isArray(masterCategories) ? masterCategories : []);
     } catch (error: unknown) {
       console.error("Sell catalog fetch error:", error);
-      toast.error("Products load nahi ho paaye.");
+      toast.error("Could not load products.");
     } finally {
       setLoading(false);
     }
@@ -156,7 +156,7 @@ export default function SellProductCatalogPage() {
       } catch (error: unknown) {
         if (!active) return;
         console.error("Sell catalog fetch error:", error);
-        toast.error("Products load nahi ho paaye.");
+        toast.error("Could not load products.");
       } finally {
         if (active) setLoading(false);
       }

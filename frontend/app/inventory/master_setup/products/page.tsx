@@ -50,24 +50,24 @@ const normalizeOptions = (data: any[] = []): ProductOption[] => {
 // NORMALIZE PRODUCT IMAGES
 // ==========================================
 
-const normalizeProductImages = (images: any): string[] => {
+const normalizeProductImages = (images: unknown): string[] => {
   if (!images) return [];
 
-  let parsedImages = images;
+  let parsedImages: unknown = images;
 
   if (typeof parsedImages === "string") {
     try {
-      parsedImages = JSON.parse(parsedImages);
+      parsedImages = JSON.parse(parsedImages) as unknown;
     } catch {
       parsedImages = [parsedImages];
     }
   }
 
-  if (!Array.isArray(parsedImages)) {
-    parsedImages = [parsedImages];
-  }
+  const imageValues: unknown[] = Array.isArray(parsedImages)
+    ? parsedImages
+    : [parsedImages];
 
-  return parsedImages
+  return imageValues
     .filter(
       (image): image is string =>
         typeof image === "string" && image.trim() !== ""

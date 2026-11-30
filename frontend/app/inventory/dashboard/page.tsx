@@ -85,7 +85,7 @@ function readOrders(payload: unknown): DashboardOrder[] {
 
 function reportDashboardError(error: unknown): string {
   console.error("Inventory dashboard fetch failed:", error);
-  const message = "Dashboard data load nahi ho paya. Dobara try karein.";
+  const message = "Could not load dashboard data. Please try again.";
   toast.error(message);
   return message;
 }

@@ -14,7 +14,9 @@ if (storageProtocol !== "http" && storageProtocol !== "https") {
 }
 
 const nextConfig: NextConfig = {
+  output: "export",
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: storageProtocol,

@@ -84,7 +84,7 @@ class UpiPaymentSettingController extends Controller
 
         return response()->json([
             'status'  => true,
-            'message' => 'UPI ID aur QR code update ho gaya.',
+            'message' => 'UPI ID and QR code updated successfully.',
             'data'    => [
                 'merchant_name' => $validated['merchant_name'],
                 'upi_id'        => $validated['upi_id'],

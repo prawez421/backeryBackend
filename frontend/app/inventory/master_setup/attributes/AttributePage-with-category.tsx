@@ -100,7 +100,7 @@ export default function AttributePage() {
 
       toast.error(
         error.response?.data?.message ||
-          "Attribute list load nahi hui"
+          "Could not load the attribute list."
       );
     } finally {
       setLoading(false);
@@ -254,7 +254,7 @@ export default function AttributePage() {
         String(
           validationMessage ||
             error.response?.data?.message ||
-            "Attribute save nahi hua"
+            "Could not save the attribute."
         )
       );
 
@@ -291,7 +291,7 @@ export default function AttributePage() {
 
       toast.error(
         error.response?.data?.message ||
-          "Attribute delete nahi hua"
+          "Could not delete the attribute."
       );
     }
   };

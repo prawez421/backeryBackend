@@ -75,7 +75,7 @@ export default function CategoryMasterPage() {
 
       toast.error(
         error.response?.data?.message ||
-        "Category list load nahi hui"
+        "Could not load the category list."
       );
     } finally {
       setLoading(false);
@@ -180,7 +180,7 @@ export default function CategoryMasterPage() {
     e.preventDefault();
 
     if (!form.category_name.trim()) {
-      toast.error("Category name required hai");
+      toast.error("Category name is required.");
       return;
     }
 

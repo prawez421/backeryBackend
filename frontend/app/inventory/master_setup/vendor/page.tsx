@@ -172,7 +172,7 @@ export default function VendorPage() {
       );
 
     } catch (error) {
-      handleApiError(error, "Vendor list load nahi hui.");
+      handleApiError(error, "Could not load the vendor list.");
     } finally {
       setLoading(false);
     }
@@ -237,7 +237,7 @@ export default function VendorPage() {
       }
 
     } catch (error) {
-      handleApiError(error, "Vendor save nahi hua.");
+      handleApiError(error, "Could not save the vendor.");
     } finally {
       setLoading(false);
     }
@@ -268,7 +268,7 @@ export default function VendorPage() {
       }
 
     } catch (error) {
-      handleApiError(error, "Vendor delete nahi hua.");
+      handleApiError(error, "Could not delete the vendor.");
     } finally {
       setLoading(false);
     }

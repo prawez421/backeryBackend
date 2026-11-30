@@ -55,7 +55,7 @@ export default function VendorPurchasesReportPage() {
       setPurchases(readReportRows<PurchaseRow>(response.data));
     } catch (error) {
       console.error("Vendor purchase report fetch failed:", error);
-      toast.error("Vendor purchase report load nahi ho payi.");
+      toast.error("Could not load the vendor purchase report.");
     } finally {
       setLoading(false);
     }
@@ -71,7 +71,7 @@ export default function VendorPurchasesReportPage() {
       .catch((error: unknown) => {
         if (!active) return;
         console.error("Vendor purchase report fetch failed:", error);
-        toast.error("Vendor purchase report load nahi ho payi.");
+        toast.error("Could not load the vendor purchase report.");
       })
       .finally(() => {
         if (active) setLoading(false);
